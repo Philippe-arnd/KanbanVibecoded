@@ -6,13 +6,6 @@ RUN npm install
 COPY . .
 ARG VITE_ENCRYPTION_KEY
 ENV VITE_ENCRYPTION_KEY=$VITE_ENCRYPTION_KEY
-# OpenObserve RUM (public client token, baked into the browser bundle at build time)
-ARG VITE_OO_RUM_TOKEN
-ARG VITE_OO_APP_ID
-ARG VITE_OO_SERVICE_NAME
-ENV VITE_OO_RUM_TOKEN=$VITE_OO_RUM_TOKEN
-ENV VITE_OO_APP_ID=$VITE_OO_APP_ID
-ENV VITE_OO_SERVICE_NAME=$VITE_OO_SERVICE_NAME
 # OpenLens (public capture key, baked into the browser bundle at build time)
 ARG VITE_OPENLENS_HOST
 ARG VITE_OPENLENS_KEY
@@ -43,4 +36,4 @@ USER appuser
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/api/health || exit 1
-CMD ["sh", "-c", "./node_modules/.bin/drizzle-kit push --config=server/drizzle.config.js --force && node server/db/apply-rls.js && node scripts/seed-user.js && node --import ./server/instrumentation.js server/index.js"]
+CMD ["sh", "-c", "./node_modules/.bin/drizzle-kit push --config=server/drizzle.config.js --force && node server/db/apply-rls.js && node scripts/seed-user.js && node server/index.js"]

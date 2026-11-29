@@ -4,7 +4,6 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { toNodeHandler } from 'better-auth/node'
 import { auth } from './auth.js'
-import { createO2Proxy } from './o2-proxy.js'
 import { withRLS } from './db/index.js'
 import { tasks } from './db/schema.js'
 import { eq } from 'drizzle-orm'
@@ -51,9 +50,6 @@ app.use(
     ],
   })
 )
-
-// OpenObserve RUM relay: must run before express.json (it needs the raw body)
-app.use('/api/o2-proxy', createO2Proxy())
 
 app.use(express.json())
 
@@ -161,25 +157,7 @@ app.delete('/api/tasks/:id', getSession, async (req, res) => {
 })
 
 // Serve static files from the React app
-// The OpenObserve session-replay player (iframe on the OpenObserve origin) re-fetches our
-// CSS/fonts/images to rebuild the page: allow that single origin (derived from O2_PROXY_TARGET).
-const o2Origin = (() => {
-  try {
-    return process.env.O2_PROXY_TARGET ? new URL(process.env.O2_PROXY_TARGET).origin : ''
-  } catch {
-    return ''
-  }
-})()
-app.use(
-  express.static(path.join(__dirname, '../client/dist'), {
-    setHeaders: (res) => {
-      if (o2Origin) {
-        res.setHeader('Access-Control-Allow-Origin', o2Origin)
-        res.append('Vary', 'Origin')
-      }
-    },
-  })
-)
+app.use(express.static(path.join(__dirname, '../client/dist')))
 
 // The "catchall" handler: for any request that doesn't
 // match one above, send back React's index.html file.
