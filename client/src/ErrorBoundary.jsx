@@ -1,8 +1,7 @@
 import { Component } from 'react'
-import { reportError } from './observability.js'
 
 // Last-resort guard: a render error anywhere below shows this fallback instead of a blank page,
-// and is reported to RUM (component stack only, no user content).
+// and logs the error with its component stack (no user content).
 export class ErrorBoundary extends Component {
   constructor(props) {
     super(props)
@@ -14,7 +13,7 @@ export class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
-    reportError(error, { react: { componentStack: info?.componentStack?.slice(0, 2000) } })
+    console.error('[ErrorBoundary]', error, info?.componentStack?.slice(0, 2000))
   }
 
   render() {
