@@ -1,15 +1,22 @@
-// Vendored from Philippe-arnd/OpenLens sdk/node/src/index.js at v0.7.0 (AGPL-3.0-only).
-// @openlens/node is not on npm yet: replace this copy by the package once it is.
+// Vendored from Philippe-arnd/OpenLens sdk/node/src/index.js at main 453f269 (after #773, AGPL-3.0-only).
+// @openlens-obs/node on npm does not have instrumentPg yet (next release): replace this copy by the package then.
 // Do not edit by hand; copy the file again to update it.
-
 // OpenLens server SDK for Node (>= 18): a thin client over the HTTP API.
 // Events are queued and sent in batches (every `flushInterval` ms or
 // `flushAt` events). Errors never throw into the app: they go to `onError`.
 
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import diagnostics from "node:diagnostics_channel";
+import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
 
 /** @typedef {{ role?: string, account?: string, plan?: string }} Dimensions */
+
+/** Data-store kinds measured per route (#772): `db.system.name` values of
+ * the OpenTelemetry semantic conventions, plus `http` for outgoing calls.
+ * One adapter per driver adds its kind here and in the server. */
+export const STORE_KINDS = ["postgresql", "http"];
+/** Marks a `pg` pool or client already wrapped by `instrumentPg`. */
+const PG_WRAPPED = Symbol("openlens.pg");
 
 /** Distinct id of server events tied to no user: left out of user counts (#593). */
 export const SERVER_ID = "$server";
@@ -27,6 +34,26 @@ export const BOUNDS_S = [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 
 /** The header that carries the OpenLens session id: ours, so no tracing
  * instrumentation forwards it to other services (#601). */
 export const SESSION_HEADER = "x-openlens-session";
+/** Length of one runtime-health window (#726, D-110): `$runtime_stats` every
+ * 10 minutes whatever the stats window, so an idle app sends 144 a day. */
+export const RUNTIME_WINDOW_MS = 10 * 60 * 1000;
+/** Health-check route templates never counted as route stats (#726, D-110):
+ * compared without case and without a trailing slash; `/health/*` is any
+ * route under `/health/`. The server also drops the project's own uptime
+ * health path. */
+export const HEALTH_ROUTES = [
+  "/health",
+  "/healthz",
+  "/health/*",
+  "/api/health",
+  "/api/healthz",
+  "/livez",
+  "/readyz",
+  "/ready",
+  "/live",
+  "/ping",
+  "/status",
+];
 /** Distinct (method, route, status code) keys kept per window: a bound on memory. */
 const MAX_STATS_KEYS = 500;
 /** Same error message sent at most this many times per minute. */
@@ -107,6 +134,9 @@ export class OpenLens {
     this.seenErrors = new Map();
     this.reported = new WeakSet();
     this.seenMinute = 0;
+    // The request each data-store call belongs to (#772): opened by
+    // `express()`, read by `instrumentPg` and the outgoing-call listeners.
+    this.requests = new AsyncLocalStorage();
     this.timer = setInterval(() => void this.flush(), opts.flushInterval ?? 5000);
     this.timer.unref?.();
   }
@@ -128,6 +158,11 @@ export class OpenLens {
     if (dims.role) p.$role = dims.role;
     if (dims.account) p.$account = dims.account;
     if (dims.plan) p.$plan = dims.plan;
+    // When the account was created (RFC 3339 or a Date): its signup (#707).
+    if (dims.created_at) {
+      const t = dims.created_at instanceof Date ? dims.created_at : new Date(String(dims.created_at));
+      if (!isNaN(t.getTime())) p.$created_at = t.toISOString();
+    }
     this.capture(distinctId, "$identify", p);
   }
 
@@ -209,7 +244,8 @@ export class OpenLens {
 
   /**
    * Count one request in its route's stats (any framework). `route` is the
-   * route template (`/api/entries/:id`), never the raw URL. `traceId` and
+   * route template (`/api/entries/:id`), never the raw URL. Health checks
+   * ({@link HEALTH_ROUTES}) are not counted. `traceId` and
    * `sessionId` describe the request if it becomes an exemplar (#607): the
    * slowest of its key's window, or the first answered 5xx. An exemplar
    * keeps the session, never the user (D-089).
@@ -219,6 +255,8 @@ export class OpenLens {
   recordRequest(r) {
     try {
       if (!r || !r.route) return;
+      // Health checks are not route stats (#726, D-110).
+      if (isHealthRoute(r.route)) return;
       const now = Date.now();
       const len = this.statsWindowMs;
       const start = windowStart(now, len);
@@ -241,12 +279,22 @@ export class OpenLens {
       let i = BOUNDS_S.findIndex((b) => secs <= b);
       if (i < 0) i = BOUNDS_S.length;
       s.buckets[i] += 1;
+      // Data-store time of this request (#772), per kind.
+      const used = storesOf(r.stores);
+      for (const [kind, u] of Object.entries(used)) {
+        s.stores ??= {};
+        const a = (s.stores[kind] ??= { calls: 0, callsMax: 0, time: 0, wait: 0 });
+        a.calls += u.calls;
+        a.callsMax = Math.max(a.callsMax, u.calls);
+        a.time += u.time;
+        a.wait += u.wait;
+      }
       // Exemplars (#607): the slowest request and, for 5xx, the first; two
       // small objects per key at most, built only when kept.
       const slower = !s.slowest || secs > s.slowest.value;
       const first = status >= 500 && !s.first;
       if (slower || first) {
-        const ex = exemplar(r, secs, now);
+        const ex = exemplar(r, secs, now, used);
         if (slower) s.slowest = ex;
         if (first) s.first = ex;
       }
@@ -260,7 +308,9 @@ export class OpenLens {
    * `req.openlens` = { traceId, sessionId }: the trace id of the incoming
    * W3C `traceparent` (read, never written) and the session the browser
    * SDK sends in `x-openlens-session`. Mount it first; mount
-   * `expressErrors()` last.
+   * `expressErrors()` last. `opts.route(req)` may name a request that no
+   * route template covers (static files, a middleware that answered), as
+   * `"/assets/*"` or `"(static)"`; it is not called when a template exists.
    */
   express(opts = {}) {
     // Runtime health comes with the middleware (#610).
@@ -275,20 +325,143 @@ export class OpenLens {
       // The signed-in user, when the app says how to read it (read when
       // the error happens: auth runs later). No user id travels in a header.
       if (typeof opts.user === "function") req.openlens.user = () => safeCall(opts.user, req);
+      // The request's data-store calls (#772), filled by `instrumentPg` and
+      // the outgoing-call listeners while the request runs.
+      const stores = Object.create(null);
       res.on("finish", () => {
         const ms = Number(process.hrtime.bigint() - t0) / 1e6;
         const ctx = req.openlens || {};
         this.recordRequest({
           method: req.method,
-          route: routeOf(req),
+          route: routeOf(req, opts.route),
           status: res.statusCode,
           ms,
           traceId: ctx.traceId,
           sessionId: ctx.sessionId,
+          stores,
         });
       });
-      next();
+      this.requests.run(stores, next);
     };
+  }
+
+  /**
+   * Data-store time per route (#772): counts the queries of `pool` (a `pg`
+   * Pool) made while an `express()` request runs, their time, and the time
+   * spent waiting for a free connection, under kind `postgresql`. Wraps
+   * `pool.connect` and the clients it hands out (`pool.query` goes through
+   * them), for this pool only; calling it again does nothing. Queries made
+   * outside a request (scripts, migrations, timers) are not counted. Only
+   * measures: arguments and results pass through unchanged; if its own
+   * bookkeeping fails, it reports once to `onError` and stops measuring.
+   * @param {any} pool
+   */
+  instrumentPg(pool) {
+    try {
+      if (!pool || typeof pool.connect !== "function" || pool[PG_WRAPPED]) return;
+      const requests = this.requests;
+      const state = { broken: false };
+      const fail = (e) => {
+        if (state.broken) return;
+        state.broken = true;
+        this.onError(e);
+      };
+      const current = () => {
+        if (state.broken) return undefined;
+        try {
+          return requests.getStore();
+        } catch (e) {
+          fail(e);
+          return undefined;
+        }
+      };
+      const wrapClient = (client) => {
+        try {
+          if (!client || typeof client.query !== "function" || client[PG_WRAPPED]) return;
+          const query = client.query;
+          Object.defineProperty(client, PG_WRAPPED, { value: true });
+          client.query = function wrappedQuery(...args) {
+            const stores = current();
+            if (!stores) return query.apply(this, args);
+            const t0 = process.hrtime.bigint();
+            let counted = false;
+            const done = () => {
+              if (counted) return;
+              counted = true;
+              try {
+                addStoreUse(stores, "postgresql", Number(process.hrtime.bigint() - t0) / 1e9, 0);
+              } catch (e) {
+                fail(e);
+              }
+            };
+            try {
+              const last = args.length - 1;
+              if (last >= 0 && typeof args[last] === "function") {
+                const cb = args[last];
+                args[last] = function queryDone(...res) {
+                  done();
+                  return cb.apply(this, res);
+                };
+              } else if (args[0] && typeof args[0] === "object" && typeof args[0].callback === "function") {
+                const cfg = args[0];
+                const cb = cfg.callback;
+                cfg.callback = function queryDone(...res) {
+                  done();
+                  return cb.apply(this, res);
+                };
+              }
+            } catch (e) {
+              fail(e);
+            }
+            const out = query.apply(this, args);
+            try {
+              if (out && typeof out.then === "function") out.then(done, done);
+              else if (out && typeof out.once === "function") {
+                out.once("end", done);
+                out.once("error", done);
+              }
+            } catch (e) {
+              fail(e);
+            }
+            return out;
+          };
+        } catch (e) {
+          fail(e);
+        }
+      };
+      const connect = pool.connect;
+      Object.defineProperty(pool, PG_WRAPPED, { value: true });
+      pool.connect = function wrappedConnect(cb) {
+        const stores = current();
+        const t0 = process.hrtime.bigint();
+        const got = (client) => {
+          wrapClient(client);
+          if (!stores) return;
+          try {
+            addStoreUse(stores, "postgresql", 0, Number(process.hrtime.bigint() - t0) / 1e9);
+          } catch (e) {
+            fail(e);
+          }
+        };
+        if (typeof cb === "function") {
+          // The pool may hand the client over later, from another
+          // request's release: keep the caller's context (#772).
+          const resume = stores ? AsyncResource.bind(cb) : cb;
+          return connect.call(this, function connected(err, client, release) {
+            if (!err) got(client);
+            return resume.call(this, err, client, release);
+          });
+        }
+        const p = connect.call(this);
+        if (!p || typeof p.then !== "function") return p;
+        return p.then((client) => {
+          got(client);
+          return client;
+        });
+      };
+    } catch (e) {
+      this.onError(e);
+    }
   }
 
   /** Express error handler: reports the error with its route and request
@@ -323,18 +496,23 @@ export class OpenLens {
         own = "";
       }
       const started = new WeakMap();
+      // A call starts in the code that makes it, so in its request's
+      // context (#772); it may end elsewhere, so the request is kept.
       const begin = (request) => {
-        if (request && typeof request === "object") started.set(request, process.hrtime.bigint());
+        if (request && typeof request === "object") {
+          started.set(request, { t0: process.hrtime.bigint(), stores: this.requests.getStore() });
+        }
       };
       const end = (request, method, host, status, error) => {
         if (!request || typeof request !== "object") return;
-        const t0 = started.get(request);
-        if (t0 === undefined) return;
+        const st = started.get(request);
+        if (st === undefined) return;
         started.delete(request);
         const h = clientHost(host);
         if (!h || h === own) return;
-        const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+        const ms = Number(process.hrtime.bigint() - st.t0) / 1e6;
         this.recordCall({ method, host: h, status, error, ms });
+        if (st.stores) addStoreUse(st.stores, "http", ms / 1000, 0);
       };
       const undiciHost = (request) => {
         try {
@@ -451,10 +629,10 @@ export class OpenLens {
   /**
    * Runtime health (#610): event-loop delay, memory and process starts.
    * At once, one `$runtime_stats` with `process.start: true` (sent by the
-   * next flush, so a process that crash-loops is still counted); then, for
-   * every stats window, one `$runtime_stats` with the event-loop delay p50
-   * and p99 (seconds) and the largest RSS and heap used (bytes) of the
-   * window, sampled on each flush. On with `express()`; call it for other
+   * next flush, so a process that crash-loops is still counted); then, every
+   * 10 minutes whatever the stats window (#726, D-110), one `$runtime_stats`
+   * with the event-loop delay p50 and p99 (seconds) and the largest RSS and
+   * heap used (bytes) of those 10 minutes, sampled on each flush. On with `express()`; call it for other
    * frameworks. Calling it again does nothing.
    */
   captureRuntime() {
@@ -467,7 +645,7 @@ export class OpenLens {
       } catch {
         loop = undefined;
       }
-      const len = this.statsWindowMs;
+      const len = RUNTIME_WINDOW_MS;
       this.runtime = { start: windowStart(Date.now(), len), len, loop, rss: 0, heap: 0 };
       this.sampleRuntime();
       if (!processStartSent) {
@@ -497,7 +675,8 @@ export class OpenLens {
     const r = this.runtime;
     if (!r) return;
     const now = Date.now();
-    if (!all && !this.closed(r, now)) return;
+    // Its own 10-minute window (#726): the stats window does not close it.
+    if (!all && r.start + r.len > now) return;
     // OpenTelemetry runtime metric names (#610): `nodejs.eventloop.delay.*`
     // in seconds, `process.memory.usage` (RSS) and `v8js.memory.heap.used`
     // in bytes, here the largest sample of the window.
@@ -508,8 +687,7 @@ export class OpenLens {
     }
     r.loop?.reset();
     this.push("$runtime_stats", SERVER_ID, props, undefined, new Date(r.start));
-    // The next window, at the length in force now, aligned on it.
-    r.len = this.statsWindowMs;
+    // The next 10-minute window, aligned on it.
     r.start = windowStart(now, r.len);
     r.rss = 0;
     r.heap = 0;
@@ -587,6 +765,7 @@ export class OpenLens {
           max: round6(s.max),
           bucket_counts: s.buckets,
           $window_s: s.len / 1000,
+          ...storesProp(s.stores),
           ...exemplarsProp(s),
         },
         undefined,
@@ -662,12 +841,26 @@ export class OpenLens {
   }
 }
 
+// A readable template for a route declared with a RegExp (Express 5: the
+// usual way to mount better-auth, Auth.js or a SPA fallback): a literal
+// prefix and a wildcard tail (`^\/api\/auth\/.*`, `^\/api\/auth(\/.*)?$`,
+// or `/.*/` for a catch-all) becomes `/api/auth/*`, a catch-all `/*`. Any
+// other RegExp is `(regex)`: its source can embed ids, so it never becomes a key.
+function regexRoute(re) {
+  const src = String(re.source).replace(/^\^/, "").replace(/\$$/, "").replace(/\\\//g, "/");
+  const m = /^((?:\/[\w.~-]+)*)(?:\/\.\*|\(\/\.\*\)\?|\/\(\.\*\)|\/?\.\*|\/?\(\.\*\))$/.exec(src);
+  return m ? `${m[1]}/*` : "(regex)";
+}
+
 /** The route template of an Express request (`/api/entries/:id`), or
- * `(unmatched)`: never the raw URL, which would make one key per id. */
-function routeOf(req) {
+ * `(unmatched)`: never the raw URL, which would make one key per id. When
+ * no template is found at all (static files, a middleware that answered),
+ * `fallback(req)` may name it (`express({ route })`). */
+function routeOf(req, fallback) {
   const p = req.route && req.route.path;
-  if (typeof p !== "string") return "(unmatched)";
-  return `${req.baseUrl || ""}${p}` || "/";
+  if (typeof p === "string") return `${req.baseUrl || ""}${p}` || "/";
+  if (p instanceof RegExp) return `${req.baseUrl || ""}${regexRoute(p)}`;
+  return (typeof fallback === "function" && safeCall(fallback, req)) || "(unmatched)";
 }
 
 /** The trace id of a W3C `traceparent` (version 00 layout; `ff` and
@@ -690,13 +883,19 @@ export function requestContext(headers) {
  * erased with the person). Nothing else of the request is ever read: no
  * body, header, cookie, URL or query string.
  */
-function exemplar(r, secs, now) {
+function exemplar(r, secs, now, stores = {}) {
   const ex = { value: secs, time: new Date(now).toISOString() };
   const trace = typeof r.traceId === "string" ? r.traceId : "";
   if (/^[0-9a-f]{32}$/.test(trace) && !/^0+$/.test(trace)) ex.trace_id = trace;
   const attrs = {};
   const sid = typeof r.sessionId === "string" ? r.sessionId : "";
   if (/^[A-Za-z0-9_-]{1,100}$/.test(sid)) attrs["session.id"] = sid;
+  // This request's data-store use (#772): numbers only.
+  for (const [kind, u] of Object.entries(stores)) {
+    attrs[`store.${kind}.calls`] = u.calls;
+    attrs[`store.${kind}.time`] = round6(u.time);
+    if (u.wait > 0) attrs[`store.${kind}.wait`] = round6(u.wait);
+  }
   if (Object.keys(attrs).length > 0) ex.filtered_attributes = attrs;
   return ex;
 }
@@ -706,6 +905,48 @@ function exemplarsProp(s) {
   const kept = [s.slowest, s.first].filter((ex, i, all) => ex && all.indexOf(ex) === i);
   const list = kept.map((ex) => ({ ...ex, value: round6(ex.value) }));
   return list.length > 0 ? { exemplars: list } : {};
+}
+
+/** Add one data-store call to a request's use (#772): `time` and `wait`
+ * in seconds; a call counts when it has time (a connection handed over is
+ * wait only). Unknown kinds are ignored. */
+function addStoreUse(stores, kind, time, wait) {
+  if (!STORE_KINDS.includes(kind)) return;
+  const u = (stores[kind] ??= { calls: 0, time: 0, wait: 0 });
+  if (wait > 0) u.wait += wait;
+  else {
+    u.calls += 1;
+    u.time += Math.max(0, time);
+  }
+}
+
+/** A request's data-store use, bounded: known kinds and finite numbers only. */
+function storesOf(stores) {
+  const out = {};
+  if (!stores || typeof stores !== "object") return out;
+  for (const kind of STORE_KINDS) {
+    const u = stores[kind];
+    if (!u) continue;
+    const calls = Math.max(0, Math.trunc(Number(u.calls) || 0));
+    const time = Math.max(0, Number(u.time) || 0);
+    const wait = Math.max(0, Number(u.wait) || 0);
+    if (calls > 0 || wait > 0) out[kind] = { calls, time, wait };
+  }
+  return out;
+}
+
+/** The data-store properties of a route's window (#772), flat so the
+ * server reads them like the histogram: per kind, the calls (sum and the
+ * most in one request), their time and the wait for a connection. */
+function storesProp(stores) {
+  const out = {};
+  for (const [kind, a] of Object.entries(stores || {})) {
+    out[`store.${kind}.calls`] = a.calls;
+    out[`store.${kind}.calls_max`] = a.callsMax;
+    out[`store.${kind}.time`] = round6(a.time);
+    out[`store.${kind}.wait`] = round6(a.wait);
+  }
+  return out;
 }
 
 /** Add one duration (seconds) to a histogram data point. */
@@ -740,6 +981,14 @@ function errorType(err) {
   const pick = (v) => (typeof v === "string" && /^[A-Za-z0-9._:-]{1,64}$/.test(v) ? v : undefined);
   if (!err || typeof err !== "object") return "_OTHER";
   return pick(err.code) || pick(err.cause && err.cause.code) || pick(err.name) || "_OTHER";
+}
+
+/** Is `route` a health check (#726, D-110): one of HEALTH_ROUTES, without
+ * case, query or trailing slash? */
+export function isHealthRoute(route) {
+  const r = String(route).trim().split(/[?#]/)[0].replace(/\/+$/, "").toLowerCase();
+  if (!r) return false;
+  return HEALTH_ROUTES.some((h) => (h.endsWith("/*") ? r.startsWith(h.slice(0, -1)) : r === h));
 }
 
 /** Start of the stats window of length `len` (ms) that holds `ms`:

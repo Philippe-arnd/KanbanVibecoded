@@ -2,6 +2,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { sql } from 'drizzle-orm'
 import pg from 'pg'
 import * as schema from './schema.js'
+import { lens } from '../openlens.js'
 import dotenv from 'dotenv'
 
 dotenv.config()
@@ -26,13 +27,17 @@ if (rawAdminUrl === rawStandardUrl) {
 }
 
 // Connexion standard
-export const db = drizzle(new pg.Pool({ connectionString: rawStandardUrl }), { schema })
+const pool = new pg.Pool({ connectionString: rawStandardUrl })
+// OpenLens: queries, their time and the wait for a connection per route
+// (counts only, never the SQL). No-op without OpenLens or under tests.
+lens?.instrumentPg(pool)
+export const db = drizzle(pool, { schema })
 
 // Connexion Admin - On utilise EXCLUSIVEMENT ADMIN_DATABASE_URL
 // Si elle est absente, on le dit clairement pour que le script RLS échoue
-export const adminDb = rawAdminUrl 
-    ? drizzle(new pg.Pool({ connectionString: rawAdminUrl }), { schema })
-    : null;
+const adminPool = rawAdminUrl ? new pg.Pool({ connectionString: rawAdminUrl }) : null
+if (adminPool) lens?.instrumentPg(adminPool)
+export const adminDb = adminPool ? drizzle(adminPool, { schema }) : null;
 
 export async function withRLS(userId, callback) {
   return await db.transaction(async (tx) => {
