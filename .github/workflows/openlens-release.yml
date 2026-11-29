@@ -1,0 +1,49 @@
+name: 📈 OpenLens release
+
+# Records each push to main as a release in OpenLens (project `kanban`), with its
+# commit range, so the Releases page shows it and the release gets a verdict.
+# Coolify deploys the same commit on its own; this only tells OpenLens about it.
+# The release name is the first 7 characters of the commit, as the browser and
+# Node SDKs send it (from Coolify's SOURCE_COMMIT).
+# Needs the OPENLENS_TOKEN secret (an OpenLens API token, write scope); without
+# it the step is skipped.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openlens-release
+  cancel-in-progress: false
+
+jobs:
+  openlens-release:
+    name: 📈 Record release
+    runs-on: ubuntu-latest
+    env:
+      OPENLENS_TOKEN: ${{ secrets.OPENLENS_TOKEN }}
+    steps:
+      - name: 📥 Checkout code
+        if: env.OPENLENS_TOKEN != ''
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the history, for the lead time
+
+      - name: 🏷️ Release name
+        id: rel
+        if: env.OPENLENS_TOKEN != ''
+        run: echo "name=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: 📈 Record the release in OpenLens
+        if: env.OPENLENS_TOKEN != ''
+        uses: Philippe-arnd/OpenLens/actions/openlens-release@v0.10.0
+        with:
+          server: https://openlens.philapps.com
+          token: ${{ secrets.OPENLENS_TOKEN }}
+          project: kanban
+          release: ${{ steps.rel.outputs.name }}
+          environment: production
+          wait: false
