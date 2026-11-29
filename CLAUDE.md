@@ -131,5 +131,9 @@ Short descriptive summary
 The client reports usage to OpenLens (`client/src/openlens.js`, https://openlens.philapps.com). The whole app is under `data-openlens-mask`, so no decrypted text ever leaves the browser, and input values are never captured.
 
 - When you add, rename or remove a user-facing feature, update `openlens.features.yaml` (entry points, success event) in the same change, and add `data-feature="<key>"` to its main control. Then run `openlens-cli features lint --src client/src`.
+- Releases: `.github/workflows/openlens-release.yml` records each push to main in OpenLens (release = first 7 chars of the commit, as the SDKs send it). Do not remove it. After each deploy, read `release_report` through the OpenLens MCP server; when the verdict is `regressed`, read its evidence, fix the cause or roll back, say so in the change that follows, and do not ship further features on top of it.
+- Flags: remove those the MCP tool `stale_flags` reports in `ready_to_remove`, both in OpenLens (`openlens-cli flags delete <key>`) and the `isEnabled` branch in the code (keep the path users now get when it is on for everyone, drop it when off).
+- `openlens-cli verify` lists the release layers that are active; keep them all active.
+- Never send names, emails or content to OpenLens: ids, roles, plans and event names only.
 - Build-time config: `VITE_OPENLENS_HOST` and `VITE_OPENLENS_KEY` (a public capture key). Without them the SDK is not loaded.
 - Server side (`server/openlens.js`, SDK vendored in `server/vendor/openlens-node.js`, v0.7.0): route stats, runtime health and server errors. `OPENLENS_HOST` / `OPENLENS_KEY` at runtime, defaulting to the `VITE_` values; off under tests. A route that catches its own error and answers 500 must call `lensCapture(e, req)`. Release = first 7 chars of `SOURCE_COMMIT`, as in the browser. To update the SDK, copy `sdk/node/src/index.js` of the OpenLens tag again (keep the header).
