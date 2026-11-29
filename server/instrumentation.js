@@ -28,6 +28,11 @@ const O2_ORIGIN = (() => {
 })()
 
 if (enabled) {
+  // sdk-node >= 0.301 defaults the metrics and logs exporters to otlp, which
+  // posts to localhost:4318 (ECONNREFUSED in a loop). Only traces are wanted.
+  process.env.OTEL_METRICS_EXPORTER ??= 'none'
+  process.env.OTEL_LOGS_EXPORTER ??= 'none'
+
   // The app is ESM ("type": "module"): register the import-in-the-middle hook so
   // that instrumentations can also patch modules loaded through `import`.
   register('@opentelemetry/instrumentation/hook.mjs', import.meta.url)

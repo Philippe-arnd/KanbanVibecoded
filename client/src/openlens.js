@@ -39,6 +39,6 @@ function withLens(f) {
 // Kanban has no user roles: every account is a plain user, so the role is a
 // constant. If roles are ever added, send the real field here and map it in
 // openlens.features.yaml.
-export const lensIdentify = (user) => user && withLens((o) => o.identify(user.id, { role: 'user' }))
+export const lensIdentify = (user) => user && withLens((o) => o.identify(user.id, { role: 'user', created_at: user.createdAt }))
 export const lensReset = () => withLens((o) => o.reset())
 export const lensTrack = (event, props) => withLens((o) => o.track(event, props))
