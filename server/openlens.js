@@ -9,7 +9,7 @@
 // Privacy: nothing here reads a request body, header or URL. Route stats keep
 // the route template (`/api/tasks/:id`); server errors carry the user id, the
 // same id the browser SDK identifies with.
-import { OpenLens } from './vendor/openlens-node.js'
+import { OpenLens } from '@openlens-obs/node'
 
 const host = (process.env.OPENLENS_HOST || process.env.VITE_OPENLENS_HOST || '').replace(/\/$/, '')
 const key = process.env.OPENLENS_KEY || process.env.VITE_OPENLENS_KEY
