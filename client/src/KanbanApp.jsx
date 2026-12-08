@@ -1,10 +1,14 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
-import Auth from './Auth'
+import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react'
 import RetroAssistant from './RetroAssistant'
 import { KanbanColumn } from './KanbanColumn'
-import UpdatePassword from './UpdatePassword'
 import { TaskCard } from './TaskCard'
-import { TaskDetailsModal } from './TaskDetailsModal'
+
+// Not needed for the first paint of the board: separate chunks, fetched on demand.
+const Auth = lazy(() => import('./Auth'))
+const UpdatePassword = lazy(() => import('./UpdatePassword'))
+const TaskDetailsModal = lazy(() =>
+  import('./TaskDetailsModal').then((m) => ({ default: m.TaskDetailsModal }))
+)
 import { useAuth } from './hooks/useAuth'
 import { useTasks } from './hooks/useTasks'
 import {
@@ -231,43 +235,45 @@ export default function KanbanApp() {
 
   return (
     <div className="p-4 md:p-8 bg-[#586A7A] min-h-screen font-sans flex flex-col">
-      {showChangePassword && (
-        <UpdatePassword
-          title="Change your password"
-          description="Enter a new secure password for your account."
-          onDone={() => setShowChangePassword(false)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {showChangePassword && (
+          <UpdatePassword
+            title="Change your password"
+            description="Enter a new secure password for your account."
+            onDone={() => setShowChangePassword(false)}
+          />
+        )}
 
-      {/* Confirmation Modal */}
-      {confirmation && (
-        <ConfirmationModal
-          message={confirmation.message}
-          onConfirm={() => {
-            confirmation.onConfirm()
-            setConfirmation(null)
-          }}
-          onCancel={() => setConfirmation(null)}
-        />
-      )}
+        {/* Confirmation Modal */}
+        {confirmation && (
+          <ConfirmationModal
+            message={confirmation.message}
+            onConfirm={() => {
+              confirmation.onConfirm()
+              setConfirmation(null)
+            }}
+            onCancel={() => setConfirmation(null)}
+          />
+        )}
 
-      {/* Task Details Modal */}
-      {selectedTask && (
-        <TaskDetailsModal
-          key={selectedTask.id}
-          task={selectedTask}
-          onClose={() => setSelectedTask(null)}
-          onUpdate={(t) => {
-            // One 'task_edited' per opened task, not one per keystroke.
-            if (editedTaskRef.current !== selectedTask.id) {
-              editedTaskRef.current = selectedTask.id
-              lensTrack('task_edited')
-            }
-            updateTask(t)
-          }}
-          onDelete={handleDeleteTask}
-        />
-      )}
+        {/* Task Details Modal */}
+        {selectedTask && (
+          <TaskDetailsModal
+            key={selectedTask.id}
+            task={selectedTask}
+            onClose={() => setSelectedTask(null)}
+            onUpdate={(t) => {
+              // One 'task_edited' per opened task, not one per keystroke.
+              if (editedTaskRef.current !== selectedTask.id) {
+                editedTaskRef.current = selectedTask.id
+                lensTrack('task_edited')
+              }
+              updateTask(t)
+            }}
+            onDelete={handleDeleteTask}
+          />
+        )}
+      </Suspense>
 
       <div className="w-full mx-auto">
         <div className="flex flex-col md:flex-row justify-between mb-8 gap-4 bg-[#FFDF91] p-4 rounded-none border-2 border-black">
