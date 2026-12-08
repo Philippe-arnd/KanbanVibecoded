@@ -156,17 +156,28 @@ app.delete('/api/tasks/:id', getSession, async (req, res) => {
   }
 })
 
-// Serve static files from the React app
-app.use(express.static(path.join(__dirname, '../client/dist')))
+// Serve static files from the React app.
+// Vite puts a content hash in every file name under /assets: cache them for a year,
+// so a returning visitor downloads nothing and sends no revalidation request.
+const distDir = path.join(__dirname, '../client/dist')
+app.use('/assets', express.static(path.join(distDir, 'assets'), { immutable: true, maxAge: '1y' }))
+// Everything else (index.html, manifest, icons) keeps its name across releases: always revalidate.
+app.use(
+  express.static(distDir, {
+    setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache'),
+  })
+)
 
 // The "catchall" handler: for any request that doesn't
 // match one above, send back React's index.html file.
 app.get(/.*/, (req, res) => {
   // If it's an API request that didn't match, don't serve index.html
-  if (req.path.startsWith('/api')) {
+  // Same for a missing build file: index.html under a JS name would break the page.
+  if (req.path.startsWith('/api') || req.path.startsWith('/assets/')) {
     return res.status(404).json({ error: 'Not Found' })
   }
-  res.sendFile(path.join(__dirname, '../client/dist/index.html'))
+  res.setHeader('Cache-Control', 'no-cache')
+  res.sendFile(path.join(distDir, 'index.html'))
 })
 
 // OpenLens: errors a route did not catch (after every route)
