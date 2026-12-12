@@ -1,6 +1,7 @@
 import { useState, useEffect, useTransition } from 'react'
 import { arrayMove } from '@dnd-kit/sortable'
 import { encrypt, decrypt } from '../utils/crypto'
+import { lensTrack } from '../openlens.js'
 
 const API_URL = '/api'
 
@@ -26,6 +27,8 @@ export function useTasks(session) {
       }))
 
       setTasks(decryptedData)
+      // OpenLens: the board's success event (openlens.features.yaml, `board`)
+      lensTrack('board_loaded')
     } catch (error) {
       console.error('Error loading tasks:', error.message)
     }

@@ -175,6 +175,7 @@ export function TaskDetailsModal({ task, onClose, onUpdate, onDelete }) {
     <div className="fixed inset-0 bg-black/20 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
       <div
         ref={modalRef}
+        data-feature="task-details"
         className="bg-white w-full max-w-lg rounded-none border-2 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] flex flex-col max-h-[90vh]"
       >
         {/* Header */}

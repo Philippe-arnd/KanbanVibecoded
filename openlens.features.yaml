@@ -1,5 +1,9 @@
 # OpenLens feature map for Kanban (https://openlens.philapps.com).
 # Kept current by the agents that change the app: see the rule in CLAUDE.md.
+# OpenLens gives an event the feature of its element (data-feature, nearest
+# ancestor), else the feature whose success event it is, else the first
+# feature whose route matches its path: `board` and `landing` only take what
+# no data-feature claims.
 version: 1
 churn_after_days: 14
 # Kanban has no user roles: every account is a plain user.
@@ -7,28 +11,80 @@ roles:
   - key: user
     match: ["user"]
 features:
+  - key: landing
+    name: Landing page and sign-in
+    purpose: Turns a visitor into a signed-in user.
+    area: Access
+    entry:
+      routes: ["/"]
+    success: $identify
+    server: ["GET /api/auth/*"]
+    paths: ["client/src/Landing.jsx", "client/src/Auth.jsx", "client/src/hooks/useAuth.js", "server/auth.js"]
+  - key: board
+    name: Open the board
+    purpose: The hub where every task feature lives; success means the tasks loaded and decrypted.
+    area: Board
+    entry:
+      routes: ["/app"]
+    success: board_loaded
+    requires: [landing]
+    server: ["GET /api/tasks"]
+    paths: ["client/src/KanbanApp.jsx", "client/src/KanbanColumn.jsx", "client/src/hooks/useTasks.js", "client/src/utils/crypto.js"]
   - key: add-task
     name: Add a task
+    area: Tasks
     entry:
       selectors: ['[data-feature="add-task"]']
     success: task_created
+    requires: [board]
+    server: ["POST /api/tasks"]
   - key: complete-task
     name: Complete a task
+    area: Tasks
     entry:
       selectors: ['[data-feature="complete-task"]']
     success: task_completed
+    requires: [add-task]
+    server: ["PUT /api/tasks/:id"]
+    paths: ["client/src/TaskCard.jsx"]
   - key: move-task
     name: Move a task between columns
+    area: Tasks
     entry:
       selectors: ['[data-feature="move-task"]']
     success: task_moved
+    requires: [add-task]
+    server: ["PUT /api/tasks/:id"]
   - key: task-details
     name: Edit a task (details, subtasks)
+    area: Tasks
     entry:
       selectors: ['[data-feature="task-details"]']
     success: task_edited
+    requires: [add-task]
+    server: ["PUT /api/tasks/:id"]
+    paths: ["client/src/TaskDetailsModal.jsx"]
+  - key: delete-task
+    name: Delete a task
+    area: Tasks
+    entry:
+      selectors: ['[data-feature="delete-task"]']
+    success: task_deleted
+    requires: [add-task]
+    server: ["DELETE /api/tasks/:id"]
   - key: clear-completed
     name: Clear completed tasks
+    area: Tasks
     entry:
       selectors: ['[data-feature="clear-completed"]']
     success: completed_cleared
+    requires: [complete-task]
+    server: ["DELETE /api/tasks/:id"]
+  - key: switch-board
+    name: Switch between the Pro and Personal boards
+    purpose: Tells whether people keep two boards or live in one.
+    area: Board
+    entry:
+      selectors: ['[data-feature="switch-board"]']
+    success: board_switched
+    requires: [board]
