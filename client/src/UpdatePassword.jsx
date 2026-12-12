@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { authClient } from './lib/auth-client'
+import { lensTrack } from './openlens.js'
 import { KeyRound, Lock, Eye, EyeOff, Check, Loader2 } from 'lucide-react'
 
 // --- PASSWORD UPDATE COMPONENT ---
@@ -59,6 +60,7 @@ export default function UpdatePassword({ onDone, title, description }) {
       setError(res.error.message || 'An error occurred')
     } else {
       setSuccess('Password updated successfully!')
+      lensTrack('password_changed')
       setTimeout(() => {
         onDone()
       }, 2000)
@@ -73,7 +75,10 @@ export default function UpdatePassword({ onDone, title, description }) {
           display: none;
         }
       `}</style>
-      <div className="bg-[#E0EBDD] p-0 rounded-none shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] w-full max-w-md border-2 border-black relative">
+      <div
+        data-feature="change-password"
+        className="bg-[#E0EBDD] p-0 rounded-none shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] w-full max-w-md border-2 border-black relative"
+      >
         <div className="text-left mb-8 p-2 border-b-2 border-black bg-[#89CFF0] flex items-center gap-2">
           <div className="inline-flex p-1 rounded-sm bg-white/50 text-black">
             <KeyRound size={32} />

@@ -101,7 +101,11 @@ export const CompletedTaskCard = React.memo(function CompletedTaskCard({
   return (
     <div className="bg-black/5 p-3 mb-2 rounded-none border-2 border-dashed border-black/20 opacity-75 group flex items-center gap-3">
       <button
-        onClick={() => toggleTask(task.id)}
+        onClick={() => {
+          toggleTask(task.id)
+          lensTrack('task_reopened')
+        }}
+        data-feature="reopen-task"
         className="text-green-600 hover:text-black transition-colors flex-shrink-0"
       >
         <CheckCircle2 size={20} />

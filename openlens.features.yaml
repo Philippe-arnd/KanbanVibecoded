@@ -88,3 +88,28 @@ features:
       selectors: ['[data-feature="switch-board"]']
     success: board_switched
     requires: [board]
+    paths: ["client/src/KanbanApp.jsx"]
+  - key: reopen-task
+    name: Reopen a completed task
+    area: Tasks
+    entry:
+      selectors: ['[data-feature="reopen-task"]']
+    success: task_reopened
+    requires: [complete-task]
+    server: ["PUT /api/tasks/:id"]
+    paths: ["client/src/TaskCard.jsx"]
+  - key: change-password
+    name: Change or reset the password
+    area: Access
+    entry:
+      selectors: ['[data-feature="change-password"]']
+    success: password_changed
+    requires: [landing]
+    paths: ["client/src/UpdatePassword.jsx"]
+  - key: sign-out
+    name: Sign out
+    area: Access
+    entry:
+      selectors: ['[data-feature="sign-out"]']
+    success: signed_out
+    requires: [landing]
