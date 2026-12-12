@@ -168,16 +168,19 @@ app.use(
   })
 )
 
-// The "catchall" handler: for any request that doesn't
-// match one above, send back React's index.html file.
-app.get(/.*/, (req, res) => {
-  // If it's an API request that didn't match, don't serve index.html
-  // Same for a missing build file: index.html under a JS name would break the page.
-  if (req.path.startsWith('/api') || req.path.startsWith('/assets/')) {
-    return res.status(404).json({ error: 'Not Found' })
-  }
+// The client routes (client/src/App.jsx): '/' is served by express.static above,
+// '/app' gets React's index.html. Keep this list in step with App.jsx.
+app.get(['/', '/app', '/app/'], (req, res) => {
   res.setHeader('Cache-Control', 'no-cache')
   res.sendFile(path.join(distDir, 'index.html'))
+})
+
+// Anything else is a 404: an unknown API route, a missing build file (index.html
+// under a JS name would break the page) or a scanner probing /.env, /wp-login.php…
+// Answering those with index.html made them look like page loads in OpenLens's
+// route stats (GET /*, 2/3 of the traffic).
+app.use((req, res) => {
+  res.status(404).json({ error: 'Not Found' })
 })
 
 // OpenLens: errors a route did not catch (after every route)

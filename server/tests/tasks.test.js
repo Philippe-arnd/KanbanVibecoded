@@ -124,17 +124,13 @@ describe('Tasks CRUD API', () => {
         return await callback(makeChainableMockTx([mockTask]))
       })
 
-      await request(app)
-        .post('/api/tasks')
-        .send({ title: 'New Task', position: 1.0 })
+      await request(app).post('/api/tasks').send({ title: 'New Task', position: 1.0 })
     })
 
     it('returns 500 when database insert fails', async () => {
       withRLS.mockRejectedValue(new Error('DB error'))
 
-      const res = await request(app)
-        .post('/api/tasks')
-        .send({ title: 'Test Task', position: 1.0 })
+      const res = await request(app).post('/api/tasks').send({ title: 'Test Task', position: 1.0 })
 
       expect(res.status).toBe(500)
       expect(res.body).toEqual({ error: 'Failed to create task' })
@@ -160,9 +156,7 @@ describe('Tasks CRUD API', () => {
       })
 
       // Even if userId is sent in body, the route strips it before updating
-      const res = await request(app)
-        .put('/api/tasks/1')
-        .send({ title: 'x', userId: 'attacker-id' })
+      const res = await request(app).put('/api/tasks/1').send({ title: 'x', userId: 'attacker-id' })
 
       expect(res.status).toBe(200)
     })
@@ -241,15 +235,23 @@ describe('Tasks CRUD API', () => {
     })
   })
 
-  describe('Non-API catch-all', () => {
-    it('attempts to serve React app for non-API routes (covers catch-all else branch)', async () => {
-      // For non-API paths, the catch-all calls res.sendFile for the React index.html.
-      // In test environment, client/dist/index.html does not exist, so Express
-      // responds with an error — but this exercises the non-API branch (line 152).
-      const res = await request(app).get('/dashboard')
+  describe('Client routes', () => {
+    it('attempts to serve the React app for /app', async () => {
+      // /app gets React's index.html. In tests client/dist/index.html does not
+      // exist, so Express answers with an error, but not the 404 JSON.
+      const res = await request(app).get('/app')
 
-      // Confirms this took the non-API branch, not the API 404 JSON path
       expect(res.body).not.toEqual({ error: 'Not Found' })
     })
+
+    it.each(['/dashboard', '/.env', '/wp-login.php', '/assets/missing.js'])(
+      'returns 404 for an unknown path (%s)',
+      async (p) => {
+        const res = await request(app).get(p)
+
+        expect(res.status).toBe(404)
+        expect(res.body).toEqual({ error: 'Not Found' })
+      }
+    )
   })
 })
