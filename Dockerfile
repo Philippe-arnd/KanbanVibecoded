@@ -14,6 +14,11 @@ ENV VITE_OPENLENS_HOST=$VITE_OPENLENS_HOST
 ENV VITE_OPENLENS_KEY=$VITE_OPENLENS_KEY
 ENV SOURCE_COMMIT=$SOURCE_COMMIT
 RUN npm run build
+# Source maps: out of the served directory, with the release they belong to
+# (the same 7 characters as __APP_RELEASE__); server/openlens.js uploads them.
+RUN mkdir -p /app/sourcemaps \
+  && find client/dist -name '*.map' -exec mv {} /app/sourcemaps/ \; \
+  && printf '%.7s' "$SOURCE_COMMIT" > /app/sourcemaps/RELEASE
 
 # Production stage
 FROM node:26-alpine
@@ -29,6 +34,7 @@ RUN npm install --omit=dev
 # undici, ip-address, brace-expansion) from the final image entirely.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 COPY --from=build /app/client/dist ./client/dist
+COPY --from=build /app/sourcemaps ./sourcemaps
 COPY server ./server
 COPY scripts ./scripts
 RUN chown -R appuser:appgroup /app
