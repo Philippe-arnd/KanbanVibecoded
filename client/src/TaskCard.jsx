@@ -71,6 +71,7 @@ export const TaskCard = React.memo(function TaskCard({
             {subtasksCount > 0 && (
               <div
                 onClick={() => openTaskModal(task)}
+                data-feature="task-details"
                 className={`flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 border rounded-sm flex-shrink-0 h-fit cursor-pointer transition-colors ${
                   allSubtasksDone
                     ? 'text-black bg-[#88D8B0] border-black hover:brightness-95'
@@ -110,7 +111,11 @@ export const CompletedTaskCard = React.memo(function CompletedTaskCard({
           {task.title}
         </span>
       </div>
-      <button onClick={() => deleteTask(task.id)} className="text-black/30 hover:text-red-500">
+      <button
+        onClick={() => deleteTask(task.id)}
+        data-feature="delete-task"
+        className="text-black/30 hover:text-red-500"
+      >
         <Trash2 size={16} />
       </button>
     </div>

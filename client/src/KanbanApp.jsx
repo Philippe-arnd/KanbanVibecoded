@@ -192,6 +192,7 @@ export default function KanbanApp() {
           setSelectedTask(null)
         }
         await deleteTaskHook(id)
+        lensTrack('task_deleted')
       },
     })
   }
@@ -281,13 +282,21 @@ export default function KanbanApp() {
             <div className="flex justify-between items-center w-full md:w-auto gap-4">
               <div className="bg-black/10 p-1 rounded-sm inline-flex items-center self-start border-2 border-black">
                 <button
-                  onClick={() => setMode('pro')}
+                  onClick={() => {
+                    if (mode !== 'pro') lensTrack('board_switched')
+                    setMode('pro')
+                  }}
+                  data-feature="switch-board"
                   className={`px-4 py-1.5 rounded-sm text-sm font-bold flex items-center gap-2 transition-all ${isPro ? 'bg-white text-black shadow-[2px_2px_0px_0px_#00000080]' : 'text-black/70'}`}
                 >
                   <Briefcase size={16} /> Pro
                 </button>
                 <button
-                  onClick={() => setMode('perso')}
+                  onClick={() => {
+                    if (mode !== 'perso') lensTrack('board_switched')
+                    setMode('perso')
+                  }}
+                  data-feature="switch-board"
                   className={`px-4 py-1.5 rounded-sm text-sm font-bold flex items-center gap-2 transition-all ${!isPro ? 'bg-white text-black shadow-[2px_2px_0px_0px_#00000080]' : 'text-black/70'}`}
                 >
                   <Home size={16} /> Personal
@@ -348,7 +357,11 @@ export default function KanbanApp() {
           </div>
 
           <div className="flex flex-col md:flex-row gap-2 md:items-center">
-            <form onSubmit={handleAddTask} className="flex gap-2 items-center w-full md:w-auto">
+            <form
+              onSubmit={handleAddTask}
+              data-feature="add-task"
+              className="flex gap-2 items-center w-full md:w-auto"
+            >
               <input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
