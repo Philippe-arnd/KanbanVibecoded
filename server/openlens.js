@@ -10,6 +10,8 @@
 // the route template (`/api/tasks/:id`); server errors carry the user id, the
 // same id the browser SDK identifies with.
 import { OpenLens } from '@openlens-obs/node'
+import { readdir, readFile } from 'node:fs/promises'
+import path from 'node:path'
 
 const host = (process.env.OPENLENS_HOST || process.env.VITE_OPENLENS_HOST || '').replace(/\/$/, '')
 const key = process.env.OPENLENS_KEY || process.env.VITE_OPENLENS_KEY
@@ -44,6 +46,50 @@ export function lensCapture(err, req) {
     route: req.route?.path ? `${req.baseUrl || ''}${req.route.path}` : undefined,
     method: req.method,
   })
+}
+
+/**
+ * Upload the browser bundle's source maps to OpenLens, once at start, so its
+ * errors show the original file and line. The Dockerfile puts the maps in
+ * ./sourcemaps (never served) with RELEASE, the release they belong to. Needs
+ * OPENLENS_SOURCEMAP_TOKEN (an OpenLens API token, write scope); without it,
+ * without maps or without a release (no SOURCE_COMMIT at build), nothing is
+ * sent. Never throws: a failed upload only costs readable stacks. Returns
+ * how many maps were stored.
+ */
+export async function uploadSourcemaps(
+  dir,
+  {
+    server = host,
+    token = process.env.OPENLENS_SOURCEMAP_TOKEN,
+    project = process.env.OPENLENS_PROJECT || 'kanban',
+    send = fetch,
+  } = {}
+) {
+  if (!server || !token) return { stored: 0, total: 0 }
+  try {
+    const release = (await readFile(path.join(dir, 'RELEASE'), 'utf8')).trim()
+    const maps = (await readdir(dir)).filter((f) => f.endsWith('.js.map'))
+    if (!release || maps.length === 0) return { stored: 0, total: maps.length }
+    let stored = 0
+    for (const map of maps) {
+      const bundle = map.slice(0, -'.map'.length) // index-3f9a.js
+      const url = `${server}/api/projects/${project}/sourcemaps/${encodeURIComponent(release)}/${encodeURIComponent(bundle)}`
+      const res = await send(url, {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: await readFile(path.join(dir, map), 'utf8'),
+      })
+      if (res.ok) stored++
+      else console.error(`[openlens] source map ${bundle}: HTTP ${res.status}`)
+    }
+    console.log(`[openlens] ${stored}/${maps.length} source maps uploaded for release ${release}`)
+    return { stored, total: maps.length }
+  } catch (e) {
+    if (e?.code !== 'ENOENT')
+      console.error('[openlens] source maps:', e instanceof Error ? e.message : e)
+    return { stored: 0, total: 0 }
+  }
 }
 
 if (lens) {

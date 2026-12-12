@@ -136,4 +136,5 @@ The client reports usage to OpenLens (`client/src/openlens.js`, https://openlens
 - `openlens-cli verify` lists the release layers that are active; keep them all active.
 - Never send names, emails or content to OpenLens: ids, roles, plans and event names only.
 - Build-time config: `VITE_OPENLENS_HOST` and `VITE_OPENLENS_KEY` (a public capture key). Without them the SDK is not loaded.
+- Source maps: Vite builds them `hidden` (no `sourceMappingURL`); the Dockerfile moves them to `./sourcemaps` (never served) with `RELEASE`, and the server uploads them at start (`uploadSourcemaps`) when `OPENLENS_SOURCEMAP_TOKEN` (OpenLens API token, write scope) is set in Coolify. Never serve the maps.
 - Server side (`server/openlens.js`, SDK `@openlens-obs/node` from npm): route stats, runtime health and server errors. `OPENLENS_HOST` / `OPENLENS_KEY` at runtime, defaulting to the `VITE_` values; off under tests. A route that catches its own error and answers 500 must call `lensCapture(e, req)`. Release = first 7 chars of `SOURCE_COMMIT`, as in the browser. To update the SDK, bump `@openlens-obs/node` (Renovate does it).
