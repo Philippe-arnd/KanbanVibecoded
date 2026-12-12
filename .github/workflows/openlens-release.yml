@@ -12,8 +12,8 @@ name: 📈 OpenLens release
 # push made with GITHUB_TOKEN starts no workflow, so `push` alone never ran.
 # `workflow_run` on the auto-merge workflow does (3rd level of the chain, the
 # maximum: PR checks -> auto-merge -> this). Auto-merge runs several times per
-# PR, merging or not, so a commit already recorded by a successful run of this
-# workflow is skipped. `push` stays for manual merges, `workflow_dispatch` to
+# PR, merging or not, so a commit whose record step already succeeded in an
+# earlier run is skipped. `push` stays for manual merges, `workflow_dispatch` to
 # record the current main by hand.
 
 on:
@@ -46,10 +46,19 @@ jobs:
         if: env.OPENLENS_TOKEN != ''
         env:
           GH_TOKEN: ${{ github.token }}
+        # Only a run whose record step succeeded counts: a run without the
+        # secret also ends in success, with every step skipped.
         run: |
-          n=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/openlens-release.yml/runs?head_sha=${GITHUB_SHA}&status=success&per_page=1" --jq '.total_count')
-          echo "Successful runs for ${GITHUB_SHA::7}: $n"
-          if [ "$n" = "0" ]; then echo "skip=false" >> "$GITHUB_OUTPUT"; else echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+          skip=false
+          for id in $(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/openlens-release.yml/runs?head_sha=${GITHUB_SHA}&status=success&per_page=20" --jq '.workflow_runs[].id'); do
+            if gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/jobs" \
+              --jq '.jobs[].steps[] | select(.name | contains("Record the release")) | .conclusion' | grep -qx success; then
+              echo "${GITHUB_SHA::7} already recorded by run ${id}"
+              skip=true
+              break
+            fi
+          done
+          echo "skip=${skip}" >> "$GITHUB_OUTPUT"
 
       - name: 📥 Checkout code
         if: env.OPENLENS_TOKEN != '' && steps.seen.outputs.skip == 'false'
