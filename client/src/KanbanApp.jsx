@@ -175,6 +175,8 @@ export default function KanbanApp() {
   // --- REST OF THE APPLICATION (CONNECTED MODE) ---
 
   const handleLogout = async () => {
+    // Before logout(): it resets OpenLens, which sends what is queued.
+    lensTrack('signed_out')
     await logout()
     navigate('/')
   }
@@ -312,8 +314,10 @@ export default function KanbanApp() {
 
                 {/* SETTINGS MENU */}
                 <div className="relative" ref={settingsRef}>
+                  {/* Only opens the menu: its items carry the features. */}
                   <button
                     onClick={() => setShowSettingsMenu(!showSettingsMenu)}
+                    data-openlens-ignore
                     className={`p-1.5 rounded-sm transition-colors flex items-center justify-center ${showSettingsMenu ? 'bg-white text-black shadow-sm' : 'text-black/50 hover:text-black hover:bg-black/5'}`}
                     title="Settings"
                   >
@@ -327,6 +331,7 @@ export default function KanbanApp() {
                           setShowChangePassword(true)
                           setShowSettingsMenu(false)
                         }}
+                        data-feature="change-password"
                         className="p-3 text-left hover:bg-[#89CFF0] flex items-center gap-3 border-b-2 border-black transition-colors font-medium"
                       >
                         <KeyRound size={18} /> <span>Password</span>
@@ -336,6 +341,7 @@ export default function KanbanApp() {
                           handleLogout()
                           setShowSettingsMenu(false)
                         }}
+                        data-feature="sign-out"
                         className="p-3 text-left hover:bg-red-100 text-red-600 flex items-center gap-3 transition-colors font-medium"
                       >
                         <LogOut size={18} /> <span>Log out</span>
