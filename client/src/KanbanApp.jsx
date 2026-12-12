@@ -48,6 +48,9 @@ const COLUMNS = [
 ]
 
 // --- CONFIRMATION MODAL ---
+// Only deletions ask for confirmation: both buttons belong to the delete-task
+// feature in OpenLens (Cancel is an abandoned deletion). Without it their
+// clicks fell back to the page's feature, `board`.
 function ConfirmationModal({ message, onConfirm, onCancel }) {
   return (
     <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-[60] flex items-center justify-center p-4 animate-in fade-in duration-200">
@@ -60,12 +63,14 @@ function ConfirmationModal({ message, onConfirm, onCancel }) {
         <div className="flex gap-4 justify-center">
           <button
             onClick={onCancel}
+            data-feature="delete-task"
             className="px-6 py-2 bg-gray-200 text-black font-bold border-2 border-black hover:bg-gray-300 transition-colors shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
           >
             Cancel
           </button>
           <button
             onClick={onConfirm}
+            data-feature="delete-task"
             className="px-6 py-2 bg-red-500 text-white font-bold border-2 border-black hover:bg-red-600 transition-colors shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
           >
             Delete
