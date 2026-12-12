@@ -7,7 +7,7 @@ import { auth } from './auth.js'
 import { withRLS } from './db/index.js'
 import { tasks } from './db/schema.js'
 import { eq } from 'drizzle-orm'
-import { lensRequests, lensErrors, lensCapture } from './openlens.js'
+import { lensRequests, lensErrors, lensCapture, uploadSourcemaps } from './openlens.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -189,6 +189,8 @@ app.use(lensErrors())
 if (process.env.NODE_ENV !== 'test') {
   app.listen(port, '0.0.0.0', () => {
     console.log(`Server running on port ${port}`)
+    // In the background: the browser bundle's source maps (Dockerfile → ./sourcemaps).
+    void uploadSourcemaps(path.join(__dirname, '../sourcemaps'))
   })
 }
 
