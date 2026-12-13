@@ -11,6 +11,7 @@ const TaskDetailsModal = lazy(() =>
 )
 import { useAuth } from './hooks/useAuth'
 import { useTasks } from './hooks/useTasks'
+import { useInstallApp } from './hooks/useInstallApp'
 import {
   DndContext,
   closestCorners,
@@ -35,6 +36,7 @@ import {
   Code,
   Settings,
   AlertTriangle,
+  Download,
 } from 'lucide-react'
 
 import { lensTrack } from './openlens.js'
@@ -106,6 +108,7 @@ export default function KanbanApp() {
   const [selectedTask, setSelectedTask] = useState(null) // For the modal
   const editedTaskRef = useRef(null)
   const [showSettingsMenu, setShowSettingsMenu] = useState(false)
+  const { canInstall, install: installApp } = useInstallApp()
   const settingsRef = useRef(null)
 
   // Close menu if clicking outside
@@ -336,6 +339,18 @@ export default function KanbanApp() {
                       >
                         <KeyRound size={18} /> <span>Password</span>
                       </button>
+                      {canInstall && (
+                        <button
+                          onClick={() => {
+                            setShowSettingsMenu(false)
+                            installApp()
+                          }}
+                          data-feature="install-app"
+                          className="p-3 text-left hover:bg-[#88D8B0] flex items-center gap-3 border-b-2 border-black transition-colors font-medium"
+                        >
+                          <Download size={18} /> <span>Install app</span>
+                        </button>
+                      )}
                       <button
                         onClick={() => {
                           handleLogout()

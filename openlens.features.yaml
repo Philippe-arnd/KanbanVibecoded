@@ -113,3 +113,12 @@ features:
       selectors: ['[data-feature="sign-out"]']
     success: signed_out
     requires: [landing]
+  - key: install-app
+    name: Install the app (Web Install API)
+    purpose: Tells whether people want Kanban as a desktop app; only shown on Edge/Chrome 158+ outside the installed window.
+    area: Access
+    entry:
+      selectors: ['[data-feature="install-app"]']
+    success: app_installed
+    requires: [board]
+    paths: ["client/src/hooks/useInstallApp.js"]
