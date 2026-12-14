@@ -73,7 +73,7 @@ jobs:
 
       - name: 📈 Record the release in OpenLens
         if: env.OPENLENS_TOKEN != '' && steps.seen.outputs.skip == 'false'
-        uses: Philippe-arnd/OpenLens/actions/openlens-release@v0.14.0
+        uses: Philippe-arnd/OpenLens/actions/openlens-release@v0.15.0
         with:
           server: https://openlens.philapps.com
           token: ${{ secrets.OPENLENS_TOKEN }}
