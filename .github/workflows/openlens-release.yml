@@ -12,9 +12,10 @@ name: 📈 OpenLens release
 # push made with GITHUB_TOKEN starts no workflow, so `push` alone never ran.
 # `workflow_run` on the auto-merge workflow does (3rd level of the chain, the
 # maximum: PR checks -> auto-merge -> this). Auto-merge runs several times per
-# PR, merging or not, so a commit whose record step already succeeded in an
-# earlier run is skipped. `push` stays for manual merges, `workflow_dispatch` to
-# record the current main by hand.
+# PR, so the same commit can be sent more than once: the OpenLens server keeps
+# one release per commit and answers `duplicate` to the others (since #1020).
+# `push` stays for manual merges, `workflow_dispatch` to record the current
+# main by hand.
 
 on:
   push:
@@ -26,7 +27,6 @@ on:
 
 permissions:
   contents: read
-  actions: read # to look up earlier runs for the same commit
 
 concurrency:
   group: openlens-release
@@ -41,38 +41,19 @@ jobs:
       OPENLENS_TOKEN: ${{ secrets.OPENLENS_TOKEN }}
     steps:
       # On workflow_run, GITHUB_SHA is the latest commit on main.
-      - name: 🔁 Already recorded?
-        id: seen
-        if: env.OPENLENS_TOKEN != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        # Only a run whose record step succeeded counts: a run without the
-        # secret also ends in success, with every step skipped.
-        run: |
-          skip=false
-          for id in $(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/openlens-release.yml/runs?head_sha=${GITHUB_SHA}&status=success&per_page=20" --jq '.workflow_runs[].id'); do
-            if gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/jobs" \
-              --jq '.jobs[].steps[] | select(.name | contains("Record the release")) | .conclusion' | grep -qx success; then
-              echo "${GITHUB_SHA::7} already recorded by run ${id}"
-              skip=true
-              break
-            fi
-          done
-          echo "skip=${skip}" >> "$GITHUB_OUTPUT"
-
       - name: 📥 Checkout code
-        if: env.OPENLENS_TOKEN != '' && steps.seen.outputs.skip == 'false'
+        if: env.OPENLENS_TOKEN != ''
         uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the history, for the lead time
 
       - name: 🏷️ Release name
         id: rel
-        if: env.OPENLENS_TOKEN != '' && steps.seen.outputs.skip == 'false'
+        if: env.OPENLENS_TOKEN != ''
         run: echo "name=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: 📈 Record the release in OpenLens
-        if: env.OPENLENS_TOKEN != '' && steps.seen.outputs.skip == 'false'
+        if: env.OPENLENS_TOKEN != ''
         uses: Philippe-arnd/OpenLens/actions/openlens-release@v0.15.0
         with:
           server: https://openlens.philapps.com
