@@ -16,10 +16,10 @@ features:
     purpose: Turns a visitor into a signed-in user.
     area: Access
     entry:
-      routes: ["/"]
+      routes: ["/", "/login"]
     success: $identify
     server: ["GET /api/auth/*"]
-    paths: ["client/src/Landing.jsx", "client/src/Auth.jsx", "client/src/hooks/useAuth.js", "server/auth.js"]
+    paths: ["client/src/Landing.jsx", "client/src/Login.jsx", "client/src/Auth.jsx", "client/src/hooks/useAuth.js", "server/auth.js"]
   - key: board
     name: Open the board
     purpose: The hub where every task feature lives; success means the tasks loaded and decrypted.
