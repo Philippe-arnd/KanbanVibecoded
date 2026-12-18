@@ -84,7 +84,7 @@ function ConfirmationModal({ message, onConfirm, onCancel }) {
 
 // --- MAIN APP ---
 export default function KanbanApp() {
-  const { session, loading: authLoading, isPasswordRecovery, setIsPasswordRecovery, logout } = useAuth()
+  const { session, loading: authLoading, logout } = useAuth()
   const navigate = useNavigate()
   const {
     tasks,
@@ -152,22 +152,6 @@ export default function KanbanApp() {
     // If there are no pointer collisions, return the closest corners
     return closestCorners(args)
   }, [])
-
-  // Handle password reset view after clicking the link in the email
-  if (isPasswordRecovery) {
-    return (
-      <UpdatePassword
-        title="Create your new password"
-        description="You have been redirected from a reset link. Enter your new password below."
-        onDone={() => {
-          setIsPasswordRecovery(false)
-          // Log out the user so they can log in with their new password
-          logout().then(() => navigate('/'))
-          window.location.hash = '' // Clean up URL
-        }}
-      />
-    )
-  }
 
   // Not signed in -> the login forms live on their own page, /login
   if (!session) {

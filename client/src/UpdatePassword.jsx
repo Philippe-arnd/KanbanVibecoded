@@ -4,7 +4,7 @@ import { lensTrack } from './openlens.js'
 import { KeyRound, Lock, Eye, EyeOff, Check, Loader2 } from 'lucide-react'
 
 // --- PASSWORD UPDATE COMPONENT ---
-export default function UpdatePassword({ onDone, title, description }) {
+export default function UpdatePassword({ onDone, title, description, token }) {
   const [currentPassword, setCurrentPassword] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -13,7 +13,9 @@ export default function UpdatePassword({ onDone, title, description }) {
   const [success, setSuccess] = useState('')
   const [showPassword, setShowPassword] = useState(false)
 
-  const isChangeMode = title === 'Change your password'
+  // With a token (from the reset email) it resets; without, it changes the
+  // signed-in user's password and asks for the current one.
+  const isChangeMode = !token
 
   const getPasswordStrength = (pass) => {
     let score = 0
@@ -48,9 +50,9 @@ export default function UpdatePassword({ onDone, title, description }) {
         currentPassword: currentPassword,
       })
     } else {
-      // Reset mode (token is expected in URL)
       res = await authClient.resetPassword({
         newPassword: password,
+        token,
       })
     }
 
