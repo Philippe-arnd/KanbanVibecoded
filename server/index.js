@@ -169,8 +169,8 @@ app.use(
 )
 
 // The client routes (client/src/App.jsx): '/' is served by express.static above,
-// '/app' gets React's index.html. Keep this list in step with App.jsx.
-app.get(['/', '/app', '/app/'], (req, res) => {
+// '/app' and '/login' get React's index.html. Keep this list in step with App.jsx.
+app.get(['/', '/app', '/app/', '/login', '/login/'], (req, res) => {
   res.setHeader('Cache-Control', 'no-cache')
   res.sendFile(path.join(distDir, 'index.html'))
 })

@@ -36,7 +36,7 @@ export function Landing() {
             </span>
           </div>
           <Link
-            to="/app"
+            to="/login"
             className="bg-[#89CFF0] hover:bg-[#7bc0e0] text-black font-bold py-2 px-6 border-2 border-black shadow-[4px_4px_0px_black] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-none flex items-center gap-2"
           >
             <Monitor size={18} />
@@ -60,7 +60,7 @@ export function Landing() {
           </p>
           <div className="flex flex-col md:flex-row gap-6">
             <Link
-              to="/app"
+              to="/login"
               className="bg-[#88D8B0] text-black text-xl font-bold py-4 px-10 border-2 border-black shadow-[6px_6px_0px_black] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none hover:bg-[#75cba0] transition-none"
             >
               START NOW {'>'}

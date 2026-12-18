@@ -236,10 +236,10 @@ describe('Tasks CRUD API', () => {
   })
 
   describe('Client routes', () => {
-    it('attempts to serve the React app for /app', async () => {
-      // /app gets React's index.html. In tests client/dist/index.html does not
-      // exist, so Express answers with an error, but not the 404 JSON.
-      const res = await request(app).get('/app')
+    it.each(['/app', '/login'])('attempts to serve the React app for %s', async (p) => {
+      // /app and /login get React's index.html. In tests client/dist/index.html
+      // does not exist, so Express answers with an error, but not the 404 JSON.
+      const res = await request(app).get(p)
 
       expect(res.body).not.toEqual({ error: 'Not Found' })
     })

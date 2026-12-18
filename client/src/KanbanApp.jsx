@@ -4,7 +4,6 @@ import { KanbanColumn } from './KanbanColumn'
 import { TaskCard } from './TaskCard'
 
 // Not needed for the first paint of the board: separate chunks, fetched on demand.
-const Auth = lazy(() => import('./Auth'))
 const UpdatePassword = lazy(() => import('./UpdatePassword'))
 const TaskDetailsModal = lazy(() =>
   import('./TaskDetailsModal').then((m) => ({ default: m.TaskDetailsModal }))
@@ -25,7 +24,7 @@ import {
   pointerWithin,
 } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
-import { useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import {
   Plus,
   Briefcase,
@@ -85,7 +84,7 @@ function ConfirmationModal({ message, onConfirm, onCancel }) {
 
 // --- MAIN APP ---
 export default function KanbanApp() {
-  const { session, isPasswordRecovery, setIsPasswordRecovery, logout } = useAuth()
+  const { session, loading: authLoading, isPasswordRecovery, setIsPasswordRecovery, logout } = useAuth()
   const navigate = useNavigate()
   const {
     tasks,
@@ -170,9 +169,9 @@ export default function KanbanApp() {
     )
   }
 
-  // If not connected -> Show Login
+  // Not signed in -> the login forms live on their own page, /login
   if (!session) {
-    return <Auth />
+    return authLoading ? null : <Navigate to="/login" replace />
   }
 
   // --- REST OF THE APPLICATION (CONNECTED MODE) ---
