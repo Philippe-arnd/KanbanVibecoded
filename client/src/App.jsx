@@ -5,6 +5,7 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 const Landing = lazy(() => import('./Landing').then((m) => ({ default: m.Landing })))
 import KanbanApp from './KanbanApp'
 import { Login } from './Login'
+import { ResetPassword } from './ResetPassword'
 
 export function App() {
   return (
@@ -16,6 +17,9 @@ export function App() {
 
           {/* Sign-in forms; a signed-in user is sent on to /app */}
           <Route path="/login" element={<Login />} />
+
+          {/* Where the reset email's link lands, with ?token=… */}
+          <Route path="/reset-password" element={<ResetPassword />} />
 
           {/* The board; a visitor without a session is sent to /login */}
           <Route path="/app" element={<KanbanApp />} />

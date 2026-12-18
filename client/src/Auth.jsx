@@ -64,7 +64,7 @@ export default function Auth() {
       // server) — see JournalVibecoded#225, same bug, same fix.
       const { error } = await authClient.requestPasswordReset({
         email,
-        redirectTo: `${window.location.origin}/app`,
+        redirectTo: `${window.location.origin}/reset-password`,
       })
       authError = error
       if (!authError) {
