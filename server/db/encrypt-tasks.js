@@ -1,9 +1,10 @@
-// Boot step (Dockerfile CMD, after migrate.js): rewrites every task title and
-// subtask title that is not yet in the server's v1 form (server/crypto.js):
-// the old browser-side crypto-js values and any plain text.
-// Idempotent: once every row is v1 it reads the table and changes nothing.
-// Before the first rewrite it copies the table to tasks_backup_pre_v1, so the
-// old values can be restored by hand if needed (drop it once all is well).
+// Boot step (Dockerfile CMD, after migrate.js): encrypts any task title or
+// subtask title still in clear (server/crypto.js v1 form). A safety net: the
+// routes always encrypt, but a row inserted by hand or in dev without a key
+// would otherwise stay readable in the database.
+// Idempotent: when every row is v1 it changes nothing. Before rewriting it
+// copies the rows to tasks_backup_pre_v1 (drop it once all is well, as
+// migration 0001 did after the #203 deploy).
 import { sql } from 'drizzle-orm'
 import { adminDb } from './index.js'
 import { encryptionEnabled, needsReencryption, decryptText, encryptTaskFields } from '../crypto.js'

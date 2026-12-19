@@ -1,5 +1,5 @@
 // Integration test (node:test, real Postgres, run in CI with test-rls.js):
-// server/db/encrypt-tasks.js rewrites old values to v1 and keeps a backup;
+// server/db/encrypt-tasks.js encrypts values still in clear and keeps a backup;
 // server/db/migrate.js is idempotent on a database that already has the tables.
 import { describe, it, before, after } from 'node:test'
 import assert from 'node:assert'
@@ -7,18 +7,15 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
-import AES from 'crypto-js/aes.js'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const MASTER = Buffer.alloc(32, 7).toString('base64')
-const LEGACY = 'legacy-test-key'
 const USER = 'test-user-encrypt'
 
 const env = {
   ...process.env,
   NODE_ENV: 'production',
   TASKS_ENCRYPTION_KEY: MASTER,
-  LEGACY_ENCRYPTION_KEY: LEGACY,
   BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET || 'x'.repeat(40),
 }
 const runScript = (file) =>
@@ -41,14 +38,7 @@ describe('encrypt-tasks.js and migrate.js', () => {
        ($1, $3, 1, $4::jsonb),
        ('plain title', $3, 2, '[]'::jsonb),
        ($2, $3, 3, '[]'::jsonb)`,
-      [
-        AES.encrypt('legacy title', LEGACY).toString(),
-        '',
-        USER,
-        JSON.stringify([
-          { id: 'a', title: AES.encrypt('legacy sub', LEGACY).toString(), completed: false },
-        ]),
-      ]
+      ['first title', '', USER, JSON.stringify([{ id: 'a', title: 'first sub', completed: false }])]
     )
   })
 
@@ -64,7 +54,7 @@ describe('encrypt-tasks.js and migrate.js', () => {
     assert.match(runScript('server/db/migrate.js'), /up to date/)
   })
 
-  it('rewrites old values to v1 and backs them up', async () => {
+  it('encrypts values in clear and backs them up', async () => {
     const out = runScript('server/db/encrypt-tasks.js')
     assert.match(out, /re-encrypted/)
 
@@ -91,8 +81,8 @@ describe('encrypt-tasks.js and migrate.js', () => {
       'SELECT title, subtasks FROM tasks WHERE user_id = $1 ORDER BY position',
       [USER]
     )
-    assert.strictEqual(decryptText(rows[0].title, USER), 'legacy title')
-    assert.strictEqual(decryptText(rows[0].subtasks[0].title, USER), 'legacy sub')
+    assert.strictEqual(decryptText(rows[0].title, USER), 'first title')
+    assert.strictEqual(decryptText(rows[0].subtasks[0].title, USER), 'first sub')
     assert.strictEqual(decryptText(rows[1].title, USER), 'plain title')
   })
 
