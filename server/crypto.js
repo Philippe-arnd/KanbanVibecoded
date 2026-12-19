@@ -16,6 +16,9 @@ import Utf8 from 'crypto-js/enc-utf8.js'
 const PREFIX = 'v1:'
 const LEGACY_PREFIX = 'U2FsdGVkX1'
 const HKDF_SALT = 'kanban-tasks-v1'
+// Full 16-byte GCM tag, enforced on decrypt: a shorter one would weaken the
+// authentication (a truncated tag is easier to forge).
+const TAG_LENGTH = 16
 
 function readMasterKey() {
   const raw = process.env.TASKS_ENCRYPTION_KEY
@@ -59,7 +62,7 @@ export const isLegacy = (value) => typeof value === 'string' && value.startsWith
 export function encryptText(plain, userId) {
   if (!master || typeof plain !== 'string' || plain === '') return plain
   const iv = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', userKey(userId), iv)
+  const cipher = createCipheriv('aes-256-gcm', userKey(userId), iv, { authTagLength: TAG_LENGTH })
   const ciphertext = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
   return PREFIX + Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString('base64url')
 }
@@ -83,11 +86,15 @@ export function decryptText(value, userId) {
   if (!isV1(value)) return value
   if (!master) throw new Error('Encrypted task but TASKS_ENCRYPTION_KEY is not set')
   const data = Buffer.from(value.slice(PREFIX.length), 'base64url')
-  const decipher = createDecipheriv('aes-256-gcm', userKey(userId), data.subarray(0, 12))
-  decipher.setAuthTag(data.subarray(12, 28))
-  const plain = Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString(
-    'utf8'
-  )
+  if (data.length < 12 + TAG_LENGTH) throw new Error('Encrypted value too short')
+  const decipher = createDecipheriv('aes-256-gcm', userKey(userId), data.subarray(0, 12), {
+    authTagLength: TAG_LENGTH,
+  })
+  decipher.setAuthTag(data.subarray(12, 12 + TAG_LENGTH))
+  const plain = Buffer.concat([
+    decipher.update(data.subarray(12 + TAG_LENGTH)),
+    decipher.final(),
+  ]).toString('utf8')
   // A browser still running the pre-v1 bundle (a tab left open during the
   // deploy) sends crypto-js ciphertext, which got wrapped in v1: unwrap it too.
   return isLegacy(plain) ? decryptLegacy(plain) : plain
