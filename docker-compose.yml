@@ -32,12 +32,14 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # The server drains 10 s on SIGTERM (server/lifecycle.js); compose's default 10 s
+    # grace would SIGKILL it before it closes. Same 30 s as Coolify.
+    stop_grace_period: 30s
     healthcheck:
       test:
         - CMD
         - wget
-        - '--no-verbose'
-        - '--tries=1'
+        - '-q'
         - '--spider'
         - 'http://127.0.0.1:3000/api/health'
       interval: 30s
@@ -54,8 +56,10 @@ services:
       - 'POSTGRES_DB=${POSTGRES_DB:-kanban_prod}'
     volumes:
       # Postgres 18+ images keep their data under /var/lib/postgresql/<major>/docker and refuse a
-      # volume on /var/lib/postgresql/data. A volume from 17 must be recreated (local dev only).
-      - 'postgres_data:/var/lib/postgresql'
+      # volume on /var/lib/postgresql/data. New volume name: a Postgres 17 volume mounted here
+      # would silently come up as an empty cluster. The old postgres_data volume (dev data from
+      # 17) is left alone: dump it with a postgres:17 container if you need it.
+      - 'postgres19_data:/var/lib/postgresql'
     healthcheck:
       test:
         - CMD-SHELL
@@ -65,4 +69,4 @@ services:
       retries: 5
 
 volumes:
-  postgres_data: null
+  postgres19_data: null
