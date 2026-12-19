@@ -15,7 +15,6 @@ jobs:
     if: github.event.pull_request.draft == false
     uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-security-performance.yml@main
     with:
-      build-env: 'VITE_ENCRYPTION_KEY=ci-dummy-key'
       bundle-client-dir: 'client'
       semgrep-extra-config: '.semgrep.yml'
       bundle-js-limit-kb: 600

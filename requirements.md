@@ -68,6 +68,7 @@ The application must allow separating life contexts.
 ### 3.3 Security
 
 - **NFR-SEC-01**: Task data must be protected by security rules (RLS - Row Level Security) ensuring that only the creator can read or modify their tasks.
+- **NFR-SEC-02**: Task titles and subtasks are encrypted at rest (AES-256-GCM, per-user keys derived from a server-side master key that never reaches the browser).
 
 ## 4. Technical Stack
 

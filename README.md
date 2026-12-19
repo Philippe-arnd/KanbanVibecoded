@@ -31,7 +31,7 @@
 - **Time-based columns** — Today, Tomorrow, This Week, This Month, Later
 - **Dual workspace** — Pro (Indigo) and Personal (Emerald) modes, instantly switchable
 - **Drag & drop** — fluid reordering powered by `@dnd-kit`
-- **End-to-end encryption** — tasks encrypted client-side with `VITE_ENCRYPTION_KEY` before hitting the server
+- **Encryption at rest** — task titles stored with AES-256-GCM, one key per user derived from `TASKS_ENCRYPTION_KEY` (server-side, never sent to the browser)
 - **RLS isolation** — PostgreSQL Row Level Security enforces per-user data boundaries at the database level
 - **K-Liwy 📎** — Pixel Art retro assistant that analyses your productivity
 - **PWA ready** — installable on mobile and desktop
@@ -61,7 +61,7 @@
 
 ```bash
 cp .env.example .env
-# Fill in DATABASE_URL, ADMIN_DATABASE_URL, BETTER_AUTH_SECRET, VITE_ENCRYPTION_KEY, SMTP_*
+# Fill in DATABASE_URL, ADMIN_DATABASE_URL, BETTER_AUTH_SECRET, TASKS_ENCRYPTION_KEY, SMTP_*
 ```
 
 ### 2. Start the full stack

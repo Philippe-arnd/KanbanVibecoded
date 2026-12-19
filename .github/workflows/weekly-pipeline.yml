@@ -10,11 +10,13 @@ jobs:
     name: PR Validation
     uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-pr-validation.yml@main
     with:
-      build-env: 'VITE_ENCRYPTION_KEY=ci-dummy-key'
       postgres-db: 'kanban_test'
-      db-migration-command: 'npx drizzle-kit push --config=server/drizzle.config.js --force'
+      # push first stands for a database created before versioned migrations
+      # (prod), so migrate.js takes its baseline path; Docker Validation covers
+      # a fresh database.
+      db-migration-command: 'npx drizzle-kit push --config=server/drizzle.config.js --force && node server/db/migrate.js'
       db-rls-setup-command: 'node server/db/apply-rls.js'
-      rls-test-command: 'node --test server/tests/test-rls.js'
+      rls-test-command: 'node --test --test-concurrency=1 server/tests/test-rls.js server/tests/test-encrypt-tasks.js'
       test-env: |
         BETTER_AUTH_SECRET=ci-secret-for-better-auth-minimum-32-chars
         BETTER_AUTH_URL=http://localhost:3000
@@ -26,7 +28,6 @@ jobs:
     name: Security & Performance
     uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-security-performance.yml@main
     with:
-      build-env: 'VITE_ENCRYPTION_KEY=ci-dummy-key'
       bundle-client-dir: 'client'
       semgrep-extra-config: '.semgrep.yml'
       bundle-js-limit-kb: 600
@@ -47,7 +48,7 @@ jobs:
         ADMIN_DATABASE_URL=postgresql://postgres:postgres@postgres:5432/kanban_prod
         BETTER_AUTH_SECRET=ci-secret-for-better-auth-minimum-32-chars
         BETTER_AUTH_URL=http://localhost:3000
-        VITE_ENCRYPTION_KEY=ci-dummy-key
+        TASKS_ENCRYPTION_KEY=Y2ktZHVtbXkta2V5LWZvci10YXNrcy0zMmJ5dGVzISE=
         TEST_USER_EMAIL=test@example.com
         TEST_USER_PWD=test-password-for-ci
       compose-services-to-build: 'app'

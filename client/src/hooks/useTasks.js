@@ -1,5 +1,4 @@
 import { useState, useEffect, useLayoutEffect, useTransition, useCallback, useRef } from 'react'
-import { encrypt, decrypt } from '../utils/crypto'
 import { computeMove } from '../utils/positions'
 import { lensTrack } from '../openlens.js'
 
@@ -10,14 +9,12 @@ export const SAVE_DELAY_MS = 600
 // A deletion is sent this long after the click, so it can be undone.
 export const UNDO_DELAY_MS = 5000
 
-const decryptTask = (task) => ({
-  ...task,
-  title: decrypt(task.title),
-  subtasks: (task.subtasks || []).map((st) => ({ ...st, title: decrypt(st.title) })),
-})
+// Titles travel in clear over HTTPS: the server encrypts them at rest
+// (server/crypto.js), with a key the browser never sees.
+const normalize = (task) => ({ ...task, subtasks: task.subtasks || [] })
 
-const encryptSubtasks = (subtasks) =>
-  (subtasks || []).map((st) => ({ id: st.id, title: encrypt(st.title), completed: !!st.completed }))
+const subtasksBody = (subtasks) =>
+  (subtasks || []).map((st) => ({ id: st.id, title: st.title, completed: !!st.completed }))
 
 // fetch() only rejects on network errors: an HTTP error must throw too, so the
 // optimistic update is undone.
@@ -62,7 +59,7 @@ export function useTasks(session, { onError } = {}) {
       const data = await api('/tasks')
       // Tasks whose deletion is still undoable stay hidden.
       const hidden = new Set([...pendingDeletes.current.values()].flatMap((d) => d.ids))
-      setTasks((data || []).filter((t) => !hidden.has(t.id)).map(decryptTask))
+      setTasks((data || []).filter((t) => !hidden.has(t.id)).map(normalize))
       // OpenLens: the board's success event (openlens.features.yaml, `board`)
       lensTrack('board_loaded')
     } catch (error) {
@@ -172,12 +169,10 @@ export function useTasks(session, { onError } = {}) {
       try {
         const [saved] = await api('/tasks', {
           method: 'POST',
-          body: { title: encrypt(title), columnId: 'today', type: mode, subtasks: [], position },
+          body: { title, columnId: 'today', type: mode, subtasks: [], position },
         })
         if (saved) {
-          setTasks((prev) =>
-            prev.map((t) => (t.id === tempId ? { ...saved, title, subtasks: [] } : t))
-          )
+          setTasks((prev) => prev.map((t) => (t.id === tempId ? normalize(saved) : t)))
         }
       } catch (error) {
         console.error('Error adding task:', error)
@@ -266,7 +261,7 @@ export function useTasks(session, { onError } = {}) {
   const updateTask = useCallback(
     ({ id, title, subtasks }) => {
       setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, title, subtasks } : t)))
-      scheduleSave(id, { title: encrypt(title), subtasks: encryptSubtasks(subtasks) })
+      scheduleSave(id, { title, subtasks: subtasksBody(subtasks) })
     },
     [scheduleSave]
   )
