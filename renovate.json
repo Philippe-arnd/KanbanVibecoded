@@ -22,11 +22,10 @@
       "addLabels": ["major-update"]
     },
     {
-      "description": "Postgres majors need a manual pg_upgrade or dump/restore of the prod volume: never automerge",
+      "description": "Production Postgres is the standalone Coolify database kanban-postgres (its image is set in Coolify, Renovate cannot see it). docker-compose.yml is dev/CI only and must stay on the same major: bump both together by hand (dump/restore), never through Renovate.",
       "matchPackageNames": ["postgres"],
       "matchUpdateTypes": ["major"],
-      "automerge": false,
-      "addLabels": ["needs-manual-migration"]
+      "enabled": false
     }
   ],
   "dependencyDashboard": true,
