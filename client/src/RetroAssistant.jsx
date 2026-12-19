@@ -1,5 +1,5 @@
 // src/RetroAssistant.jsx
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { getRandomDialog } from './AssistantDialogs'
 
 // Le petit "K" en Pixel Art SVG
@@ -35,11 +35,19 @@ export default function RetroAssistant({ tasks }) {
   const [isVisible, setIsVisible] = useState(false)
   const [isReduced, setIsReduced] = useState(false)
 
+  // Latest tasks, read when the assistant speaks: its timers no longer restart
+  // on every task change (which delayed it forever while you kept editing).
+  const tasksRef = useRef(tasks)
+  useEffect(() => {
+    tasksRef.current = tasks
+  }, [tasks])
+
   // Le cerveau de l'assistant
   useEffect(() => {
+    let hideTimer
     const analyzeAndSpeak = () => {
-      const now = new Date()
-      const hour = now.getHours()
+      const tasks = tasksRef.current
+      const hour = new Date().getHours()
       const todoCount = tasks.filter(
         (t) => !t.completed && (t.columnId === 'today' || t.columnId === 'week')
       ).length
@@ -59,20 +67,20 @@ export default function RetroAssistant({ tasks }) {
       setIsVisible(true)
 
       // Faire disparaître la bulle après 10 secondes
-      setTimeout(() => setIsVisible(false), 10000)
+      clearTimeout(hideTimer)
+      hideTimer = setTimeout(() => setIsVisible(false), 10000)
     }
 
-    // Première analyse après 2 secondes
+    // Première analyse après 2 secondes, puis toutes les 45 secondes
     const initialTimer = setTimeout(analyzeAndSpeak, 2000)
-
-    // Puis analyse toutes les 45 secondes
     const intervalTimer = setInterval(analyzeAndSpeak, 45000)
 
     return () => {
       clearTimeout(initialTimer)
+      clearTimeout(hideTimer)
       clearInterval(intervalTimer)
     }
-  }, [tasks]) // Se relance si les tâches changent significativement
+  }, [])
 
   return (
     // hidden md:flex -> CACHÉ SUR MOBILE, visible sur Desktop
