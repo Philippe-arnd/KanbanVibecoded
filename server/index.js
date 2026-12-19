@@ -9,6 +9,7 @@ import { tasks } from './db/schema.js'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { encryptTaskFields, decryptTask } from './crypto.js'
 import { pickTaskFields, parseTaskId, parseIdList, parsePositions } from './validation.js'
+import { DRAIN_MS, isDraining, startDraining } from './lifecycle.js'
 import {
   lensRequests,
   lensErrors,
@@ -25,6 +26,12 @@ const app = express()
 // not a client-supplied X-Forwarded-For entry.
 app.set('trust proxy', 1)
 app.disable('x-powered-by')
+// While draining (SIGTERM), close each connection after its response so no
+// idle keep-alive socket from Traefik is cut under a request at close time.
+app.use((req, res, next) => {
+  if (isDraining()) res.set('Connection', 'close')
+  next()
+})
 const port = process.env.SERVER_PORT || 3000
 const isProduction = process.env.NODE_ENV === 'production'
 
@@ -110,6 +117,7 @@ app.use('/api', (req, res, next) => {
 // wrong DATABASE_URL never takes over from a working one. Unit tests have no
 // database, so the ping is skipped under NODE_ENV=test.
 app.get('/api/health', async (req, res) => {
+  if (isDraining()) return res.status(503).json({ status: 'draining' })
   if (process.env.NODE_ENV !== 'test') {
     try {
       await pingDb()
@@ -332,19 +340,28 @@ if (process.env.NODE_ENV !== 'test') {
     void uploadSourcemaps(path.join(__dirname, '../sourcemaps'))
   })
 
-  // Graceful shutdown: Coolify sends SIGTERM on each redeploy. Finish the
-  // requests in flight and close the database pools before exiting.
+  // Graceful shutdown: Coolify sends SIGTERM on each redeploy. Keep serving
+  // while Traefik still routes here (server/lifecycle.js), then finish the
+  // requests in flight and close the database pools before exiting. Ctrl-C
+  // (SIGINT, local dev) skips the drain.
+  let stopping = false
   const shutdown = (signal) => {
-    console.log(`${signal} received, shutting down`)
-    server.close(() => {
-      // OpenLens's last stats window, then the pools
-      Promise.allSettled([lensShutdown(), closeDb()]).finally(() => process.exit(0))
-    })
-    server.closeIdleConnections?.()
-    setTimeout(() => process.exit(0), 8000).unref()
+    if (stopping) return
+    stopping = true
+    const drain = signal === 'SIGTERM' ? DRAIN_MS : 0
+    console.log(`${signal} received, draining ${drain} ms then shutting down`)
+    startDraining()
+    setTimeout(() => {
+      server.close(() => {
+        // OpenLens's last stats window, then the pools
+        Promise.allSettled([lensShutdown(), closeDb()]).finally(() => process.exit(0))
+      })
+      server.closeIdleConnections?.()
+      setTimeout(() => process.exit(0), 8000).unref()
+    }, drain)
   }
-  process.once('SIGTERM', shutdown)
-  process.once('SIGINT', shutdown)
+  process.on('SIGTERM', shutdown)
+  process.on('SIGINT', shutdown)
 }
 
 export { app }
