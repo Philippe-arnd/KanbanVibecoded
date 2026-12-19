@@ -29,7 +29,7 @@ jobs:
     uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-docker-validation.yml@main
     with:
       postgres-db: 'kanban_test'
-      postgres-image: 'postgres:17-alpine'
+      postgres-image: 'postgres:19-alpine'
       # Production Postgres is the standalone Coolify database, not the compose
       # service: compose is dev/CI only and has no volume to protect, so a major
       # change of its image is not a prod migration (see CLAUDE.md, Deployment).
