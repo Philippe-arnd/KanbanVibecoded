@@ -25,8 +25,8 @@ The user must have full control over their tasks.
 - **FR-TASK-02**: The task must be created by default in the "Today" column and associated with the active mode (Pro or Personal).
 - **FR-TASK-03**: The user must be able to edit a task's title (in-place editing / double-click).
 - **FR-TASK-04**: The user must be able to change a task's status (completed/not completed).
-- **FR-TASK-05**: The user must be able to permanently delete a task.
-- **FR-TASK-06**: The user must be able to batch delete all completed tasks in a column ("Clean").
+- **FR-TASK-05**: The user must be able to delete a task. There is no confirmation dialog: a toast offers Undo for a few seconds.
+- **FR-TASK-06**: The user must be able to batch delete all completed tasks in a column ("Clean"), with the same Undo.
 
 ### 2.3 Organization and Visualization (Kanban)
 
@@ -63,19 +63,26 @@ The application must allow separating life contexts.
 ### 3.2 Performance and Data
 
 - **NFR-PERF-01**: Data must be persisted reliably in the backend (PostgreSQL).
-- **NFR-PERF-02**: The application must maintain an optimistic local state for a feeling of immediate fluidity during user actions.
+- **NFR-PERF-02**: The application must maintain an optimistic local state for a feeling of immediate fluidity during user actions. A failed save is reported with an error toast.
+- **NFR-PERF-03**: The application is an installable PWA; its shell loads offline (service worker).
 
-### 3.3 Security
+### 3.3 Availability
+
+- **NFR-AVAIL-01**: Deploys must not interrupt the service (rolling updates; database migrations stay backward-compatible).
+- **NFR-AVAIL-02**: The database is backed up daily, on the server and off-site (S3).
+
+### 3.4 Security
 
 - **NFR-SEC-01**: Task data must be protected by security rules (RLS - Row Level Security) ensuring that only the creator can read or modify their tasks.
 - **NFR-SEC-02**: Task titles and subtasks are encrypted at rest (AES-256-GCM, per-user keys derived from a server-side master key that never reaches the browser).
 
 ## 4. Technical Stack
 
-- **Frontend**: React.js
+- **Frontend**: React 19, Vite
 - **Language**: JavaScript (JSX)
-- **Styles**: Tailwind CSS
-- **Backend**: Node.js, Express, PostgreSQL, Better Auth
+- **Styles**: Tailwind CSS 4
+- **Backend**: Node.js, Express 5, PostgreSQL (Drizzle ORM, RLS), Better Auth
+- **Hosting**: Coolify (Dockerfile app + standalone Postgres)
 - **Key Libraries**:
   - `@dnd-kit` (Drag & Drop)
   - `lucide-react` (Icons)

@@ -5,7 +5,7 @@
 <h1 align="center">Kanban Vibecodé</h1>
 
 <p align="center">
-  A time-based Kanban app with dual Pro / Personal workspaces, end-to-end task encryption,<br/>
+  A time-based Kanban app with dual Pro / Personal workspaces, task encryption at rest,<br/>
   and a retro Neo-brutalism aesthetic.
 </p>
 
@@ -31,10 +31,12 @@
 - **Time-based columns** — Today, Tomorrow, This Week, This Month, Later
 - **Dual workspace** — Pro (Indigo) and Personal (Emerald) modes, instantly switchable
 - **Drag & drop** — fluid reordering powered by `@dnd-kit`
+- **Undo instead of confirm** — deleting a task or clearing a column shows a toast with Undo
 - **Encryption at rest** — task titles stored with AES-256-GCM, one key per user derived from `TASKS_ENCRYPTION_KEY` (server-side, never sent to the browser)
 - **RLS isolation** — PostgreSQL Row Level Security enforces per-user data boundaries at the database level
 - **K-Liwy 📎** — Pixel Art retro assistant that analyses your productivity
-- **PWA ready** — installable on mobile and desktop
+- **PWA** — installable on mobile and desktop; the app shell loads offline (service worker)
+- **Zero-downtime deploys** — rolling updates on Coolify, daily database backups (local + S3)
 
 ---
 
@@ -47,7 +49,7 @@
 | 🗄️ Database   | PostgreSQL + Drizzle ORM + RLS            |
 | 🔐 Auth       | Better Auth + Nodemailer (SMTP)           |
 | 🐳 Deployment | Dockerfile on Coolify (rolling updates)   |
-| 🔄 CI/CD      | GitHub Actions (7 workflows)              |
+| 🔄 CI/CD      | GitHub Actions (9 workflows)              |
 
 ---
 
@@ -55,7 +57,8 @@
 
 ### Prerequisites
 
-- Docker + Docker Compose
+- Docker + Docker Compose (full stack)
+- Node.js 26 (hot-reload development)
 
 ### 1. Configure environment
 
@@ -87,14 +90,14 @@ npm run dev        # Vite (5173) + Express (3000) concurrently
 ```bash
 npm test                              # Vitest unit & integration tests
 npm run test:coverage                 # With coverage report
-node --test server/tests/test-rls.js  # RLS isolation tests (node:test runner)
+node --test server/tests/test-rls.js  # RLS isolation tests (needs a Postgres, see CLAUDE.md)
 ```
 
 ---
 
 ## 🔄 CI/CD
 
-7 GitHub Actions workflows active on `main`:
+9 GitHub Actions workflows active on `main`:
 
 | Workflow               | Trigger                                 | Purpose                                             |
 | ---------------------- | --------------------------------------- | --------------------------------------------------- |
@@ -104,6 +107,8 @@ node --test server/tests/test-rls.js  # RLS isolation tests (node:test runner)
 | Dependency Review      | PR → main                               | CVE and license compliance                          |
 | Docker Validation      | PR → main (Docker files) or release tag | Docker build + Trivy CVE scan + SBOM + health check |
 | Auto Merge             | All checks green                        | Squash merge                                        |
+| OpenLens release       | Merge to main                           | Records the release in OpenLens (verdicts, notes)   |
+| Weekly pipeline        | Sundays 03:00 UTC                       | Full PR pipeline on `main`, Docker via compose      |
 | Release                | Manual dispatch                         | Tag `YYYY.MM.DD` + changelog + GitHub release       |
 
 ---
