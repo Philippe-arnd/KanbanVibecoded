@@ -28,7 +28,7 @@ npx vitest run --project client                   # Client tests only (jsdom; ro
 node --test server/tests/test-rls.js              # Run RLS tests (node:test, NOT vitest)
 ```
 
-**Local Docker dev** (recommended for full-stack testing):
+**Local Docker dev** (recommended for full-stack testing; production does not use compose, see Deployment):
 
 ```bash
 docker-compose up -d --build
@@ -89,10 +89,13 @@ Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and 
 
 ## Deployment (Coolify)
 
+- **Production is a Dockerfile app, not docker-compose** (since 2026-12-19): Coolify builds `Dockerfile`, waits for `/api/health` on the new container, switches Traefik to it, then stops the old one (rolling update, zero downtime). Every merge to `main` deploys this way. `docker-compose.yml` is for local dev and the CI compose job only; Coolify does no rolling updates for compose apps.
+- **The database is a standalone Coolify Postgres** (`kanban-postgres`, Postgres 17, internal only) with scheduled backups. `DATABASE_URL` uses the `kanban_app` role (no superuser, no BYPASSRLS, so RLS applies); `ADMIN_DATABASE_URL` uses `postgres` (migrations, RLS policies, seed). At boot `apply-rls.js` grants DML on `public` to the `DATABASE_URL` role and warns if that role bypasses RLS.
+- **Migrations must stay backward-compatible (expand/contract)**: during a rolling update the old container still serves traffic on the migrated schema for a few seconds. Add columns/tables (nullable or with a default) in one release and start using them; drop or rename only in a later release, once no running code reads them. Never rename or drop a column in the same change that stops using it.
 - **Never add fixed host port mappings** (e.g., `3000:3000`) to `docker-compose.yml` — Coolify manages routing. Port mappings belong only in `docker-compose.override.yml` for local dev.
 - All FQDNs must use `https://` — Better Auth requires HTTPS for secure session cookies in production.
 - Express is configured with `app.set('trust proxy', 1)` (one hop: Traefik) to correctly detect HTTPS behind Coolify's reverse proxy.
-- Docker entrypoint runs: migrations (`migrate.js`) → apply RLS → encrypt any task still in clear (`encrypt-tasks.js`) → seed user → start server (`exec`, so Node gets SIGTERM and shuts down gracefully). The seed is skipped when `TEST_USER_EMAIL` / `TEST_USER_PWD` are unset (no default credentials).
+- Docker entrypoint runs: migrations (`migrate.js`) → apply RLS and app-role grants → encrypt any task still in clear (`encrypt-tasks.js`) → seed user → start server (`exec`, so Node gets SIGTERM and shuts down gracefully, finishing in-flight requests). The seed is skipped when `TEST_USER_EMAIL` / `TEST_USER_PWD` are unset (no default credentials).
 - The image sets `NODE_ENV=production`: better-auth's rate limiting is on, CORS no longer accepts the Vite dev origins, and HSTS is sent.
 
 ## Security model (server)

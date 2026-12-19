@@ -46,7 +46,7 @@
 | ⚙️ Backend    | Node.js + Express 5                       |
 | 🗄️ Database   | PostgreSQL + Drizzle ORM + RLS            |
 | 🔐 Auth       | Better Auth + Nodemailer (SMTP)           |
-| 🐳 Deployment | Docker Compose on Coolify (self-hosted)   |
+| 🐳 Deployment | Dockerfile on Coolify (rolling updates)   |
 | 🔄 CI/CD      | GitHub Actions (7 workflows)              |
 
 ---
@@ -71,7 +71,7 @@ docker-compose up -d --build
 # App available at http://localhost:3000
 ```
 
-The Docker entrypoint runs migrations → applies RLS policies → seeds the test user → starts the server.
+The Docker entrypoint runs migrations → applies RLS policies and app-role grants → seeds the test user → starts the server.
 
 ### ⚡ Local development (hot reload)
 
@@ -110,7 +110,9 @@ node --test server/tests/test-rls.js  # RLS isolation tests (node:test runner)
 
 ## ☁️ Deployment (Coolify)
 
-- Use the provided `docker-compose.yml` — **do not add fixed host port mappings** (Coolify manages routing)
+- Production builds the `Dockerfile` as a single Coolify app with a health check, so each deploy is a rolling update (zero downtime); Postgres is a standalone Coolify database with scheduled backups
+- `docker-compose.yml` is for local dev and CI only — **do not add fixed host port mappings** (Coolify manages routing)
+- Migrations must stay backward-compatible (expand/contract): the previous container serves traffic on the new schema during a deploy
 - All FQDNs must use `https://` (required by Better Auth for secure session cookies)
 - Releases are created manually via the **Release** workflow (`workflow_dispatch`) from the GitHub Actions UI
 
