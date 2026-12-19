@@ -33,7 +33,9 @@ function addTraceparent(origins) {
     try {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       if (origins.includes(new URL(url, window.location.href).origin)) {
-        const h = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+        const h = new Headers(
+          init?.headers ?? (input instanceof Request ? input.headers : undefined)
+        )
         if (!h.has('traceparent')) {
           h.set('traceparent', `00-${randomHex(16)}-${randomHex(8)}-01`)
           init = { ...init, headers: h }
@@ -73,6 +75,7 @@ function withLens(f) {
 // Kanban has no user roles: every account is a plain user, so the role is a
 // constant. If roles are ever added, send the real field here and map it in
 // openlens.features.yaml.
-export const lensIdentify = (user) => user && withLens((o) => o.identify(user.id, { role: 'user', created_at: user.createdAt }))
+export const lensIdentify = (user) =>
+  user && withLens((o) => o.identify(user.id, { role: 'user', created_at: user.createdAt }))
 export const lensReset = () => withLens((o) => o.reset())
 export const lensTrack = (event, props) => withLens((o) => o.track(event, props))

@@ -32,22 +32,30 @@ describe('Configuration Tests', () => {
     vi.unstubAllEnvs()
   })
 
-  it('should still allow requests from non-allowlisted origins (permissive fallback)', async () => {
-    // Covers the CORS `else` branch — both branches call callback(null, true)
-    // so even unknown origins are allowed (intentional for debugging/Coolify proxies)
+  it('sends no CORS headers to an unknown origin (credentialed API)', async () => {
     const res = await request(app)
-      .options('/api/health')
+      .options('/api/tasks')
       .set('Origin', 'http://unknown.origin.example.com')
       .set('Access-Control-Request-Method', 'GET')
 
-    // The response should reflect the origin back (cors sets it to the request's origin)
-    expect(res.headers['access-control-allow-origin']).toBe('http://unknown.origin.example.com')
+    expect(res.headers['access-control-allow-origin']).toBeUndefined()
+  })
+
+  it('sends the security headers', async () => {
+    const res = await request(app).get('/api/health')
+
+    expect(res.headers['content-security-policy']).toContain("frame-ancestors 'none'")
+    expect(res.headers['content-security-policy']).toContain("default-src 'self'")
+    expect(res.headers['x-content-type-options']).toBe('nosniff')
+    expect(res.headers['x-frame-options']).toBe('DENY')
+    expect(res.headers['referrer-policy']).toBe('strict-origin-when-cross-origin')
+    expect(res.headers['x-powered-by']).toBeUndefined()
   })
 })
 
 describe('db/index.js branch coverage', () => {
   it('adminDb is null when ADMIN_DATABASE_URL is not set', async () => {
-    // Cover the `rawAdminUrl ? drizzle(...) : null` false branch by
+    // Cover the `adminUrl ? new pg.Pool(...) : null` false branch by
     // re-initialising the module with ADMIN_DATABASE_URL unset.
     vi.stubEnv('ADMIN_DATABASE_URL', '')
     vi.resetModules()
@@ -61,7 +69,7 @@ describe('db/index.js branch coverage', () => {
   })
 
   it('no warning is emitted when DATABASE_URL and ADMIN_DATABASE_URL differ', async () => {
-    // Cover the `if (rawAdminUrl === rawStandardUrl)` false branch
+    // Cover the `adminUrl === standardUrl` false branch
     vi.stubEnv('DATABASE_URL', 'postgresql://app_user:pw@localhost:5432/kanban_test')
     vi.stubEnv('ADMIN_DATABASE_URL', 'postgresql://postgres:pw@localhost:5432/kanban_test')
     vi.resetModules()

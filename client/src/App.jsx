@@ -3,7 +3,8 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 
 // Landing is only for `/`: its own chunk, so `/app` does not download it.
 const Landing = lazy(() => import('./Landing').then((m) => ({ default: m.Landing })))
-import KanbanApp from './KanbanApp'
+// The board (dnd-kit, crypto) is its own chunk too: `/` and `/login` do not download it.
+const KanbanApp = lazy(() => import('./KanbanApp'))
 import { Login } from './Login'
 import { ResetPassword } from './ResetPassword'
 

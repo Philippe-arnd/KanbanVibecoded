@@ -82,29 +82,27 @@ describe('PostgreSQL Row Level Security (RLS) Isolation', () => {
   it('should prevent User B from updating User A tasks', async () => {
     // Fetch task ID using Admin connection
     const taskA = (await dbAdmin.select().from(tasks).where(eq(tasks.userId, userA.id)))[0]
-    assert.ok(taskA, "Task A should exist in DB")
-    
+    assert.ok(taskA, 'Task A should exist in DB')
+
     // User B tries to update it
     await withRLS(userB.id, async (tx) => {
-      await tx.update(tasks)
-        .set({ title: 'Hacked by User B' })
-        .where(eq(tasks.id, taskA.id))
+      await tx.update(tasks).set({ title: 'Hacked by User B' }).where(eq(tasks.id, taskA.id))
     })
-    
+
     // Verify using Admin connection that title did NOT change
     const taskAfterHack = (await dbAdmin.select().from(tasks).where(eq(tasks.id, taskA.id)))[0]
     assert.strictEqual(taskAfterHack.title, 'Task for User A', 'Task title should not have changed')
   })
-  
+
   it('should prevent User B from deleting User A tasks', async () => {
     const taskA = (await dbAdmin.select().from(tasks).where(eq(tasks.userId, userA.id)))[0]
-    assert.ok(taskA, "Task A should exist in DB")
-    
+    assert.ok(taskA, 'Task A should exist in DB')
+
     // User B tries to delete it
     await withRLS(userB.id, async (tx) => {
       await tx.delete(tasks).where(eq(tasks.id, taskA.id))
     })
-    
+
     // Verify using Admin connection that task still exists
     const taskAfterDelete = (await dbAdmin.select().from(tasks).where(eq(tasks.id, taskA.id)))[0]
     assert.ok(taskAfterDelete, 'Task should still exist after unauthorized delete attempt')

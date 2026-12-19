@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react'
+import React, { useState, useEffect, useRef, useCallback, useMemo, Suspense, lazy } from 'react'
 import RetroAssistant from './RetroAssistant'
 import { KanbanColumn } from './KanbanColumn'
 import { TaskCard } from './TaskCard'
@@ -94,6 +94,7 @@ export default function KanbanApp() {
     toggleTask,
     updateTaskTitle,
     updateTask,
+    flushTask,
     clearCompletedTasks,
     moveTask,
   } = useTasks(session)
@@ -101,7 +102,13 @@ export default function KanbanApp() {
   const [showChangePassword, setShowChangePassword] = useState(false)
   const [confirmation, setConfirmation] = useState(null) // { message, onConfirm }
 
-  const [mode, setMode] = useState(() => localStorage.getItem('kanban-mode') || 'pro')
+  const [mode, setMode] = useState(() =>
+    localStorage.getItem('kanban-mode') === 'perso' ? 'perso' : 'pro'
+  )
+  // The board you left is the one you come back to.
+  useEffect(() => {
+    localStorage.setItem('kanban-mode', mode)
+  }, [mode])
   const [input, setInput] = useState('')
   const [activeTask, setActiveTask] = useState(null)
   const [selectedTask, setSelectedTask] = useState(null) // For the modal
@@ -153,6 +160,39 @@ export default function KanbanApp() {
     return closestCorners(args)
   }, [])
 
+  // One list per column, recomputed only when the tasks or the board change,
+  // so the memoized columns do not all re-render on every parent render.
+  const visibleTasks = useMemo(() => tasks.filter((t) => (t.type || 'pro') === mode), [tasks, mode])
+  const tasksByColumn = useMemo(() => {
+    const byColumn = Object.fromEntries(COLUMNS.map((c) => [c.id, []]))
+    for (const t of visibleTasks) byColumn[t.columnId]?.push(t)
+    return byColumn
+  }, [visibleTasks])
+  const todoCount = useMemo(() => visibleTasks.filter((t) => !t.completed).length, [visibleTasks])
+
+  const handleDeleteTask = useCallback(
+    (id) => {
+      setConfirmation({
+        message: `Do you really want to delete this task?`,
+        onConfirm: async () => {
+          // Close the details modal if it's open for this task
+          setSelectedTask((current) => (current?.id === id ? null : current))
+          await deleteTaskHook(id)
+          lensTrack('task_deleted')
+        },
+      })
+    },
+    [deleteTaskHook]
+  )
+
+  const handleClearCompleted = useCallback(
+    async (columnId) => {
+      await clearCompletedTasks(columnId, mode)
+      lensTrack('completed_cleared')
+    },
+    [clearCompletedTasks, mode]
+  )
+
   // Not signed in -> the login forms live on their own page, /login
   if (!session) {
     return authLoading ? null : <Navigate to="/login" replace />
@@ -167,32 +207,11 @@ export default function KanbanApp() {
     navigate('/')
   }
 
-  const visibleTasks = tasks.filter((t) => (t.type || 'pro') === mode)
-
   const handleAddTask = (e) => {
     e.preventDefault()
     addTaskHook(input, mode)
     lensTrack('task_created')
     setInput('')
-  }
-
-  const handleDeleteTask = (id) => {
-    setConfirmation({
-      message: `Do you really want to delete this task?`,
-      onConfirm: async () => {
-        // Close the details modal if it's open for this task
-        if (selectedTask && selectedTask.id === id) {
-          setSelectedTask(null)
-        }
-        await deleteTaskHook(id)
-        lensTrack('task_deleted')
-      },
-    })
-  }
-
-  const handleClearCompleted = async (columnId) => {
-    await clearCompletedTasks(columnId, mode)
-    lensTrack('completed_cleared')
   }
 
   // Drag & Drop
@@ -255,7 +274,11 @@ export default function KanbanApp() {
           <TaskDetailsModal
             key={selectedTask.id}
             task={selectedTask}
-            onClose={() => setSelectedTask(null)}
+            onClose={() => {
+              // Save the last edits now rather than after the debounce.
+              flushTask(selectedTask.id)
+              setSelectedTask(null)
+            }}
             onUpdate={(t) => {
               // One 'task_edited' per opened task, not one per keystroke.
               if (editedTaskRef.current !== selectedTask.id) {
@@ -359,7 +382,7 @@ export default function KanbanApp() {
                     <Loader2 className="animate-spin" size={14} /> Synchronizing...
                   </span>
                 ) : (
-                  <span>{visibleTasks.filter((t) => !t.completed).length} tasks to do</span>
+                  <span>{todoCount} tasks to do</span>
                 )}
               </div>
             </div>
@@ -401,7 +424,7 @@ export default function KanbanApp() {
               <KanbanColumn
                 key={col.id}
                 col={col}
-                tasks={visibleTasks.filter((t) => t.columnId === col.id)}
+                tasks={tasksByColumn[col.id]}
                 deleteTask={handleDeleteTask}
                 toggleTask={toggleTask}
                 updateTitle={updateTaskTitle}

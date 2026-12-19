@@ -26,9 +26,20 @@ const seedAuth = betterAuth({
 })
 
 const seed = async () => {
-  const email = process.env.TEST_USER_EMAIL || 'test@philapps.com'
-  const password = process.env.TEST_USER_PWD || 'password123'
+  const email = process.env.TEST_USER_EMAIL
+  const password = process.env.TEST_USER_PWD
   const name = 'Test User'
+
+  // No default credentials: an image started without them must not come up
+  // with a known, verified account.
+  if (!email || !password) {
+    console.log('TEST_USER_EMAIL / TEST_USER_PWD not set: no seed user.')
+    process.exit(0)
+  }
+  if (!adminDb) {
+    console.error('ADMIN_DATABASE_URL is not set: cannot seed the user.')
+    process.exit(1)
+  }
 
   console.log(`Seeding user: ${email}`)
 

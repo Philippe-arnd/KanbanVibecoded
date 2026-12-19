@@ -114,9 +114,14 @@ export function TaskDetailsModal({ task, onClose, onUpdate, onDelete }) {
         onClose()
       }
     }
+    function handleEscape(event) {
+      if (event.key === 'Escape') onClose()
+    }
     document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleEscape)
     return () => {
       document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleEscape)
     }
   }, [onClose])
 
@@ -131,7 +136,8 @@ export function TaskDetailsModal({ task, onClose, onUpdate, onDelete }) {
     if (!newSubtaskTitle.trim()) return
 
     const newSubtask = {
-      id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
+      id:
+        crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2, 11),
       title: newSubtaskTitle,
       completed: false,
     }
@@ -230,6 +236,7 @@ export function TaskDetailsModal({ task, onClose, onUpdate, onDelete }) {
             </button>
             <button
               onClick={onClose}
+              aria-label="Close"
               className="text-black/60 hover:text-black transition-colors bg-white/50 hover:bg-white p-1 rounded-sm border-2 border-transparent hover:border-black"
             >
               <X size={24} />
