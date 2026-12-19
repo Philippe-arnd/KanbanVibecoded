@@ -18,13 +18,18 @@ const subtasksBody = (subtasks) =>
 
 // fetch() only rejects on network errors: an HTTP error must throw too, so the
 // optimistic update is undone.
+// Browsers refuse keepalive requests above 64 KB: a larger body goes as a
+// normal request (it may not finish if the page is closing, but it is not dropped).
+const KEEPALIVE_MAX = 60_000
+
 async function api(path, { method = 'GET', body, keepalive } = {}) {
+  const json = body ? JSON.stringify(body) : undefined
   const res = await fetch(`${API_URL}${path}`, {
     method,
     credentials: 'include',
-    keepalive,
+    keepalive: keepalive && (json?.length ?? 0) <= KEEPALIVE_MAX,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    body: json,
   })
   if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status}`)
   return res.json()
@@ -53,6 +58,17 @@ export function useTasks(session, { onError } = {}) {
   const pendingSaves = useRef(new Map())
   // Deletions waiting for their undo delay: token -> { ids, event, timer }
   const pendingDeletes = useRef(new Map())
+  // Tasks being created: temporary id -> promise of the server id (null if the
+  // create failed). Actions on a task before its POST answers wait on it.
+  const pendingCreates = useRef(new Map())
+  // Server ids: a number at once; a temporary id once its POST has answered.
+  // Known ids stay synchronous, so a request leaves in the same tick.
+  const withServerIds = useCallback((ids, fn) => {
+    if (ids.every((id) => typeof id === 'number')) return Promise.resolve(fn(ids))
+    return Promise.all(
+      ids.map((id) => (typeof id === 'number' ? id : (pendingCreates.current.get(id) ?? null)))
+    ).then(fn) // null where a create failed, in the order of ids
+  }, [])
 
   const fetchTasks = useCallback(async () => {
     try {
@@ -90,11 +106,12 @@ export function useTasks(session, { onError } = {}) {
       if (!pending) return
       clearTimeout(pending.timer)
       pendingSaves.current.delete(id)
-      api(`/tasks/${id}`, { method: 'PUT', body: pending.body, keepalive }).catch(
-        resync('editing task')
-      )
+      return withServerIds(
+        [id],
+        ([sid]) => sid && api(`/tasks/${sid}`, { method: 'PUT', body: pending.body, keepalive })
+      ).catch(resync('editing task'))
     },
-    [resync]
+    [resync, withServerIds]
   )
 
   const commitDelete = useCallback(
@@ -103,31 +120,39 @@ export function useTasks(session, { onError } = {}) {
       if (!pending) return
       clearTimeout(pending.timer)
       pendingDeletes.current.delete(token)
-      api('/tasks', { method: 'DELETE', body: { ids: pending.ids }, keepalive })
+      return withServerIds(pending.ids, (resolved) => {
+        const ids = resolved.filter((id) => id !== null)
+        return ids.length > 0 && api('/tasks', { method: 'DELETE', body: { ids }, keepalive })
+      })
         .then(() => lensTrack(pending.event))
         .catch(resync('deleting'))
     },
-    [resync]
+    [resync, withServerIds]
+  )
+
+  // Sends every pending save and deletion now. Awaited before logging out:
+  // once the session cookie is gone they would be refused (401).
+  const flushPending = useCallback(
+    ({ keepalive = false } = {}) =>
+      Promise.allSettled([
+        ...[...pendingSaves.current.keys()].map((id) => flushSave(id, { keepalive })),
+        ...[...pendingDeletes.current.keys()].map((token) => commitDelete(token, { keepalive })),
+      ]),
+    [flushSave, commitDelete]
   )
 
   // Leaving the page or the board: send what is still waiting.
   useEffect(() => {
-    const saves = pendingSaves.current
-    const deletes = pendingDeletes.current
-    const flushAll = () => {
-      ;[...saves.keys()].forEach((id) => flushSave(id, { keepalive: true }))
-      ;[...deletes.keys()].forEach((token) => commitDelete(token, { keepalive: true }))
-    }
+    const flushAll = () => flushPending({ keepalive: true })
     window.addEventListener('pagehide', flushAll)
     return () => {
       window.removeEventListener('pagehide', flushAll)
       flushAll()
     }
-  }, [flushSave, commitDelete])
+  }, [flushPending])
 
   const scheduleSave = useCallback(
     (id, body) => {
-      if (typeof id !== 'number') return
       const saves = pendingSaves.current
       const previous = saves.get(id)
       if (previous) clearTimeout(previous.timer)
@@ -139,13 +164,15 @@ export function useTasks(session, { onError } = {}) {
 
   const updateRemote = useCallback(
     (id, body, label) => {
-      // A task still being created has no server id yet: nothing to update.
-      if (typeof id !== 'number') return Promise.resolve()
       // A debounced edit of the same task goes first, so it cannot overwrite this one.
       flushSave(id)
-      return api(`/tasks/${id}`, { method: 'PUT', body }).catch(resync(label))
+      // A task still being created waits for its server id.
+      return withServerIds(
+        [id],
+        ([sid]) => sid && api(`/tasks/${sid}`, { method: 'PUT', body })
+      ).catch(resync(label))
     },
-    [flushSave, resync]
+    [flushSave, resync, withServerIds]
   )
 
   const addTask = useCallback(
@@ -166,16 +193,28 @@ export function useTasks(session, { onError } = {}) {
       }
       setTasks((prev) => [...prev, newTask])
 
-      try {
-        const [saved] = await api('/tasks', {
-          method: 'POST',
-          body: { title, columnId: 'today', type: mode, subtasks: [], position },
-        })
-        if (saved) {
-          setTasks((prev) => prev.map((t) => (t.id === tempId ? normalize(saved) : t)))
+      const created = api('/tasks', {
+        method: 'POST',
+        body: { title, columnId: 'today', type: mode, subtasks: [], position },
+      }).then(
+        ([saved]) => saved ?? null,
+        (error) => {
+          console.error('Error adding task:', error)
+          return null
         }
-      } catch (error) {
-        console.error('Error adding task:', error)
+      )
+      pendingCreates.current.set(
+        tempId,
+        created.then((saved) => saved?.id ?? null)
+      )
+      const saved = await created
+      if (saved) {
+        // Keep the local row (it may have been edited, moved or completed in
+        // the meantime: those changes are sent once the id is known).
+        setTasks((prev) =>
+          prev.map((t) => (t.id === tempId ? { ...normalize(saved), ...t, id: saved.id } : t))
+        )
+      } else {
         setTasks((prev) => prev.filter((t) => t.id !== tempId))
         onErrorRef.current?.("Couldn't add the task.")
       }
@@ -201,18 +240,16 @@ export function useTasks(session, { onError } = {}) {
           pendingSaves.current.delete(id)
         }
       })
-      // Tasks still being created (temporary id) have nothing to delete server-side.
-      const serverIds = removedIds.filter((id) => typeof id === 'number')
       setTasks((prev) => prev.filter((t) => !removedIds.includes(t.id)))
 
+      // Tasks still being created (temporary id) are deleted once their
+      // server id is known (commitDelete waits for it).
       const token = Symbol('delete')
-      if (serverIds.length > 0) {
-        pendingDeletes.current.set(token, {
-          ids: serverIds,
-          event,
-          timer: setTimeout(() => commitDelete(token), UNDO_DELAY_MS),
-        })
-      }
+      pendingDeletes.current.set(token, {
+        ids: removedIds,
+        event,
+        timer: setTimeout(() => commitDelete(token), UNDO_DELAY_MS),
+      })
 
       return () => {
         const pending = pendingDeletes.current.get(token)
@@ -260,8 +297,16 @@ export function useTasks(session, { onError } = {}) {
   // can be completed or moved while the modal is open).
   const updateTask = useCallback(
     ({ id, title, subtasks }) => {
+      const task = tasksRef.current.find((t) => t.id === id)
       setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, title, subtasks } : t)))
-      scheduleSave(id, { title, subtasks: subtasksBody(subtasks) })
+      // A task the server could not decrypt is never written back: its stored
+      // ciphertext is recoverable, the placeholder title is not.
+      if (task?.unreadable) return
+      // A title being retyped is empty for a moment: the server refuses an
+      // empty title, so only the subtasks are saved until there is one.
+      const body = { subtasks: subtasksBody(subtasks) }
+      if (title.trim()) body.title = title
+      scheduleSave(id, body)
     },
     [scheduleSave]
   )
@@ -281,13 +326,25 @@ export function useTasks(session, { onError } = {}) {
         updateRemote(id, { columnId, position }, 'moving task')
       } else {
         // The column was renumbered: every position in one request.
-        const positions = move.changes.filter((c) => typeof c.id === 'number')
-        positions.forEach((c) => flushSave(c.id))
-        api('/tasks/positions', { method: 'PUT', body: { positions } }).catch(resync('moving task'))
+        move.changes.forEach((c) => flushSave(c.id))
+        const ids = move.changes.map((c) => c.id)
+        withServerIds(ids, (resolved) => {
+          // Same order as ids; a task whose create failed is left out.
+          const byTemp = new Map(ids.map((id, i) => [id, resolved[i]]))
+          const positions = move.changes
+            .map((c) => ({ ...c, id: typeof c.id === 'number' ? c.id : byTemp.get(c.id) }))
+            .filter((c) => typeof c.id === 'number')
+          return (
+            positions.length > 0 && api('/tasks/positions', { method: 'PUT', body: { positions } })
+          )
+        }).catch(resync('moving task'))
       }
     },
-    [updateRemote, flushSave, resync]
+    [updateRemote, flushSave, resync, withServerIds]
   )
+
+  // For components: fire and forget (flushSave's promise is for flushPending).
+  const flushTask = useCallback((id) => void flushSave(id), [flushSave])
 
   return {
     tasks: userId ? tasks : [],
@@ -297,7 +354,8 @@ export function useTasks(session, { onError } = {}) {
     clearCompletedTasks,
     toggleTask,
     updateTask,
-    flushTask: flushSave,
+    flushTask,
+    flushPending,
     moveTask,
   }
 }

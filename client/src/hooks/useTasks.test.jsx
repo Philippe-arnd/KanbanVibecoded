@@ -147,4 +147,70 @@ describe('useTasks', () => {
     renderHook(() => useTasks(session, { onError }))
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
   })
+
+  it('does not save an empty title, only the subtasks', async () => {
+    const { result } = await setup()
+    vi.useFakeTimers()
+    act(() => result.current.updateTask({ id: 1, title: '  ', subtasks: [] }))
+    act(() => vi.advanceTimersByTime(SAVE_DELAY_MS))
+    expect(JSON.parse(calls('PUT')[0][1].body)).toEqual({ subtasks: [] })
+  })
+
+  it('never writes back a task the server could not decrypt', async () => {
+    fetchMock.mockImplementation((url, init = {}) =>
+      (init.method ?? 'GET') === 'GET'
+        ? json([
+            { ...serverTasks[0], title: '(unreadable task)', unreadable: true },
+            serverTasks[1],
+          ])
+        : json({ ok: true })
+    )
+    const { result } = await setup()
+    vi.useFakeTimers()
+    act(() => result.current.updateTask({ id: 1, title: 'typed over', subtasks: [] }))
+    act(() => vi.advanceTimersByTime(SAVE_DELAY_MS))
+    expect(calls('PUT')).toHaveLength(0)
+  })
+
+  it(
+    'deletes a task created moments ago once its id is known',
+    async () => {
+      let answerPost
+      fetchMock.mockImplementation((url, init = {}) => {
+        const method = init.method ?? 'GET'
+        if (method === 'GET') return json(serverTasks)
+        if (method === 'POST')
+          return new Promise((resolve) => {
+            answerPost = () =>
+              resolve({
+                ok: true,
+                status: 200,
+                json: () =>
+                  Promise.resolve([{ ...serverTasks[0], id: 42, title: 'new', position: 3000 }]),
+              })
+          })
+        return json({ ok: true })
+      })
+      const { result } = await setup()
+      let adding
+      act(() => {
+        adding = result.current.addTask('new', 'pro')
+      })
+      const tempId = result.current.tasks.find((t) => t.title === 'new').id
+      act(() => {
+        result.current.deleteTask(tempId)
+      })
+      await act(async () => {
+        answerPost()
+        await adding
+      })
+      // Not put back on the board, and deleted on the server after the undo delay
+      expect(result.current.tasks.map((t) => t.id)).toEqual([1, 2])
+      await waitFor(() => expect(calls('DELETE')).toHaveLength(1), {
+        timeout: UNDO_DELAY_MS + 1000,
+      })
+      expect(JSON.parse(calls('DELETE')[0][1].body)).toEqual({ ids: [42] })
+    },
+    UNDO_DELAY_MS + 3000
+  )
 })

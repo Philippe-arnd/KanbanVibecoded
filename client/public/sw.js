@@ -42,7 +42,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          // Only an HTML page may become the offline shell (a navigation to
+          // /manifest.json or /favicon.svg is OK too, but is not the app).
+          if (response.ok && response.headers.get('content-type')?.includes('text/html')) {
             const copy = response.clone()
             caches.open(SHELL).then((cache) => cache.put('/index.html', copy))
           }

@@ -9,7 +9,13 @@ import { tasks } from './db/schema.js'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { encryptTaskFields, decryptTask } from './crypto.js'
 import { pickTaskFields, parseTaskId, parseIdList, parsePositions } from './validation.js'
-import { lensRequests, lensErrors, lensCapture, uploadSourcemaps } from './openlens.js'
+import {
+  lensRequests,
+  lensErrors,
+  lensCapture,
+  lensShutdown,
+  uploadSourcemaps,
+} from './openlens.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -86,8 +92,9 @@ app.use(
   })
 )
 
-// Encrypted titles and up to 200 subtasks fit well below this.
-app.use(express.json({ limit: '256kb' }))
+// Above the largest task validation.js accepts (a 4000-character title and
+// 200 subtasks of up to 4000 characters, JSON-escaped).
+app.use(express.json({ limit: '4mb' }))
 
 // API request log (the health probe and static files are left out: OpenLens
 // has their stats, and they drowned the Coolify logs).
@@ -153,7 +160,9 @@ const readable = (rows, req) =>
     } catch (e) {
       console.error(`Task ${row.id} does not decrypt`, e.message)
       lensCapture(e, req)
-      return { ...row, title: '(unreadable task)', subtasks: [] }
+      // unreadable: the client never saves its title or subtasks, which would
+      // overwrite the stored ciphertext (recoverable with the right key).
+      return { ...row, title: '(unreadable task)', subtasks: [], unreadable: true }
     }
   })
 
@@ -328,7 +337,8 @@ if (process.env.NODE_ENV !== 'test') {
   const shutdown = (signal) => {
     console.log(`${signal} received, shutting down`)
     server.close(() => {
-      closeDb().finally(() => process.exit(0))
+      // OpenLens's last stats window, then the pools
+      Promise.allSettled([lensShutdown(), closeDb()]).finally(() => process.exit(0))
     })
     server.closeIdleConnections?.()
     setTimeout(() => process.exit(0), 8000).unref()
