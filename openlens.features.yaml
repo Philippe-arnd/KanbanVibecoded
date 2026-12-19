@@ -42,7 +42,7 @@ features:
         'client/src/KanbanApp.jsx',
         'client/src/components/KanbanColumn.jsx',
         'client/src/hooks/useTasks.js',
-        'client/src/utils/crypto.js',
+        'server/crypto.js',
       ]
   - key: add-task
     name: Add a task

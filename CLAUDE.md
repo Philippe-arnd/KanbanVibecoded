@@ -16,7 +16,9 @@ npm run lint         # ESLint
 npm run format       # Prettier
 
 # Database
-npm run db:push      # Apply schema changes via Drizzle (use this, not migrations)
+npm run db:generate  # After editing schema.js: writes the next migration in server/drizzle (commit it)
+npm run db:migrate   # Apply migrations + re-encrypt old tasks (what the container runs at boot)
+npm run db:push      # Throwaway local databases only: never in prod
 
 # Testing
 npm test                                          # Run all Vitest tests
@@ -56,7 +58,12 @@ Better Auth (`server/auth.js`) with Drizzle adapter. Email verification and pass
 
 ### Task Encryption
 
-Tasks are encrypted client-side using `VITE_ENCRYPTION_KEY` (`client/src/utils/crypto.js`). Data is decrypted after fetch and re-encrypted before send in `client/src/hooks/useTasks.js`.
+Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and subtask titles are stored as `v1:` + AES-256-GCM, with one key per user derived (HKDF) from `TASKS_ENCRYPTION_KEY`. The routes encrypt on write (`encryptTaskFields`) and decrypt on read (`decryptTask`); the browser sends and receives plain text over HTTPS and never sees a key. This protects a leaked database or backup, not a compromised server.
+
+- **Never lose `TASKS_ENCRYPTION_KEY`**: without it every task is unreadable. It is in Coolify; keep a copy elsewhere. Rotating it needs a re-encryption script (not written yet).
+- The server refuses to start in production without it. In dev, without it, tasks are stored in clear (warning at start).
+- Before v1, the browser encrypted with crypto-js and `VITE_ENCRYPTION_KEY`, a key baked into the public bundle (so it protected nothing). `server/db/encrypt-tasks.js` (boot step, idempotent) rewrites those values to v1, after copying the table to `tasks_backup_pre_v1`. `LEGACY_ENCRYPTION_KEY` (compose: `VITE_ENCRYPTION_KEY`) is only read for that; drop it and the backup table once every task is v1.
+- A row that does not decrypt is returned as `(unreadable task)` (and reported to OpenLens) rather than failing the board.
 
 ### Frontend State
 
@@ -76,7 +83,8 @@ Tasks are encrypted client-side using `VITE_ENCRYPTION_KEY` (`client/src/utils/c
 | `ADMIN_DATABASE_URL`                | Admin DB connection (migrations, RLS setup) |
 | `BETTER_AUTH_SECRET`                | Auth secret                                 |
 | `BETTER_AUTH_URL`                   | App URL (affects cookie domain)             |
-| `VITE_ENCRYPTION_KEY`               | Client-side task encryption key             |
+| `TASKS_ENCRYPTION_KEY`              | Task encryption at rest (32 bytes, base64)  |
+| `VITE_ENCRYPTION_KEY`               | Legacy key, read only by `encrypt-tasks.js` |
 | `SMTP_*`                            | Email delivery (Nodemailer)                 |
 | `TEST_USER_EMAIL` / `TEST_USER_PWD` | Seed user for Docker startup                |
 
@@ -85,7 +93,7 @@ Tasks are encrypted client-side using `VITE_ENCRYPTION_KEY` (`client/src/utils/c
 - **Never add fixed host port mappings** (e.g., `3000:3000`) to `docker-compose.yml` — Coolify manages routing. Port mappings belong only in `docker-compose.override.yml` for local dev.
 - All FQDNs must use `https://` — Better Auth requires HTTPS for secure session cookies in production.
 - Express is configured with `app.set('trust proxy', 1)` (one hop: Traefik) to correctly detect HTTPS behind Coolify's reverse proxy.
-- Docker entrypoint runs: migrations → apply RLS → seed user → start server (`exec`, so Node gets SIGTERM and shuts down gracefully). The seed is skipped when `TEST_USER_EMAIL` / `TEST_USER_PWD` are unset (no default credentials).
+- Docker entrypoint runs: migrations (`migrate.js`) → apply RLS → re-encrypt old tasks (`encrypt-tasks.js`) → seed user → start server (`exec`, so Node gets SIGTERM and shuts down gracefully). The seed is skipped when `TEST_USER_EMAIL` / `TEST_USER_PWD` are unset (no default credentials).
 - The image sets `NODE_ENV=production`: better-auth's rate limiting is on, CORS no longer accepts the Vite dev origins, and HSTS is sent.
 
 ## Security model (server)
@@ -101,7 +109,7 @@ Tasks are encrypted client-side using `VITE_ENCRYPTION_KEY` (`client/src/utils/c
 - **ESM throughout** — `import`/`export` in all files.
 - **Prettier**: no semicolons, single quotes, 2-space tabs, trailing commas (es5), 100-char line width.
 - **UI style**: Neo-brutalism — thick borders, hard shadows. Preserve this aesthetic.
-- Always use `db:push` for schema changes during development, not manual migrations.
+- **Schema changes go through versioned migrations**: edit `server/db/schema.js`, run `npm run db:generate`, review and commit the SQL in `server/drizzle/`. The container applies them at boot (`server/db/migrate.js`). Never edit an applied migration. `0000_baseline` is the schema as of 2026-12; databases created earlier by `drizzle-kit push` have it recorded as applied, not run.
 
 ## CI/CD
 
@@ -122,7 +130,7 @@ Tasks are encrypted client-side using `VITE_ENCRYPTION_KEY` (`client/src/utils/c
 - `BETTER_AUTH_SECRET` must be ≥32 chars — shorter values crash the auth module at import time
 - `test-rls.js` uses `node:test` — run with `node --test`, never vitest
 - Gitleaks uses RE2: no negative lookaheads (`(?!...)`) — use path allowlists instead
-- `drizzle-kit push` in CI needs `--force` flag (non-interactive)
+- PR Validation runs `drizzle-kit push --force` then `migrate.js` (the baseline path prod takes); Docker Validation boots on a fresh database (the plain path). `test-encrypt-tasks.js` runs with `test-rls.js` (`node --test --test-concurrency=1`): the re-encryption script touches every row
 - `workflow_run` trigger only fires from workflows on the default branch (bootstrap limitation)
 - Docker: use `-p 3000` (no fixed host port), get dynamic port with `docker port <container> 3000 | cut -d: -f2`
 - Docker validation runs Trivy (CRITICAL/HIGH CVEs) + SBOM by default — results go to GitHub Security tab as SARIF; `trivy-fail-on-finding: false` so it reports without blocking

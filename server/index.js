@@ -7,6 +7,7 @@ import { auth } from './auth.js'
 import { withRLS, closeDb } from './db/index.js'
 import { tasks } from './db/schema.js'
 import { and, asc, eq, inArray } from 'drizzle-orm'
+import { encryptTaskFields, decryptTask } from './crypto.js'
 import { pickTaskFields, parseTaskId, parseIdList, parsePositions } from './validation.js'
 import { lensRequests, lensErrors, lensCapture, uploadSourcemaps } from './openlens.js'
 
@@ -131,13 +132,26 @@ const taskId = (req, res, next) => {
   next()
 }
 
+// Rows as the API returns them: titles decrypted (server/crypto.js). A row
+// that does not decrypt is shown as unreadable rather than failing the board.
+const readable = (rows, req) =>
+  rows.map((row) => {
+    try {
+      return decryptTask(row, req.user.id)
+    } catch (e) {
+      console.error(`Task ${row.id} does not decrypt`, e.message)
+      lensCapture(e, req)
+      return { ...row, title: '(unreadable task)', subtasks: [] }
+    }
+  })
+
 // Tasks API
 app.get('/api/tasks', getSession, async (req, res) => {
   try {
     const userTasks = await withRLS(req.user.id, (tx) =>
       tx.select().from(tasks).where(eq(tasks.userId, req.user.id)).orderBy(asc(tasks.position))
     )
-    res.json(userTasks)
+    res.json(readable(userTasks, req))
   } catch (e) {
     console.error('Get tasks error', e)
     lensCapture(e, req)
@@ -152,10 +166,10 @@ app.post('/api/tasks', getSession, async (req, res) => {
     const result = await withRLS(req.user.id, (tx) =>
       tx
         .insert(tasks)
-        .values({ ...data, userId: req.user.id })
+        .values({ ...encryptTaskFields(data, req.user.id), userId: req.user.id })
         .returning()
     )
-    res.json(result)
+    res.json(readable(result, req))
   } catch (e) {
     console.error('Create task error', e)
     lensCapture(e, req)
@@ -218,13 +232,17 @@ app.put('/api/tasks/:id', getSession, taskId, async (req, res) => {
   try {
     const result = await withRLS(req.user.id, (tx) =>
       // RLS restricts this update to tasks owned by req.user.id
-      tx.update(tasks).set(data).where(eq(tasks.id, req.taskId)).returning()
+      tx
+        .update(tasks)
+        .set(encryptTaskFields(data, req.user.id))
+        .where(eq(tasks.id, req.taskId))
+        .returning()
     )
 
     if (!result.length) {
       return res.status(403).json({ error: 'Forbidden or Not Found' })
     }
-    res.json(result)
+    res.json(readable(result, req))
   } catch (e) {
     console.error('Update task error', e)
     lensCapture(e, req)

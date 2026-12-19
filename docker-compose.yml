@@ -3,7 +3,6 @@ services:
     build:
       context: .
       args:
-        - 'VITE_ENCRYPTION_KEY=${VITE_ENCRYPTION_KEY}'
         - 'VITE_OPENLENS_HOST=${VITE_OPENLENS_HOST:-}'
         - 'VITE_OPENLENS_KEY=${VITE_OPENLENS_KEY:-}'
         - 'SOURCE_COMMIT=${SOURCE_COMMIT:-}'
@@ -12,7 +11,12 @@ services:
       - SERVER_PORT=3000
       - 'DATABASE_URL=${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-kanban_prod}}'
       - 'ADMIN_DATABASE_URL=${ADMIN_DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-kanban_prod}}'
-      - 'VITE_ENCRYPTION_KEY=${VITE_ENCRYPTION_KEY}'
+      # Task encryption at rest (server/crypto.js): 32 bytes, base64. Losing it
+      # loses every task: keep a copy outside Coolify.
+      - 'TASKS_ENCRYPTION_KEY=${TASKS_ENCRYPTION_KEY}'
+      # The old browser key, only to read tasks not yet re-encrypted
+      # (server/db/encrypt-tasks.js). Remove once every task is v1.
+      - 'LEGACY_ENCRYPTION_KEY=${VITE_ENCRYPTION_KEY:-}'
       - 'BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}'
       - 'BETTER_AUTH_URL=${SERVICE_URL_APP}'
       - 'SMTP_HOST=${SMTP_HOST}'

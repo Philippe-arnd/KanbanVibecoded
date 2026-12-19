@@ -361,6 +361,20 @@ describe('Tasks CRUD API', () => {
     })
   })
 
+  describe('decryption failures', () => {
+    it('shows a row that does not decrypt as unreadable instead of failing the board', async () => {
+      // Without TASKS_ENCRYPTION_KEY (tests), a v1 value cannot be read
+      withRLS.mockImplementation(async (userId, callback) =>
+        callback(makeChainableMockTx([{ ...mockTask, title: 'v1:AAAA' }]))
+      )
+
+      const res = await request(app).get('/api/tasks')
+
+      expect(res.status).toBe(200)
+      expect(res.body[0].title).toBe('(unreadable task)')
+    })
+  })
+
   describe('API catch-all 404', () => {
     it('returns 404 JSON for unknown API routes', async () => {
       const res = await request(app).get('/api/unknown-route-xyz')

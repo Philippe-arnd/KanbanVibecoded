@@ -15,11 +15,13 @@ jobs:
     if: github.event.pull_request.draft == false
     uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-pr-validation.yml@main
     with:
-      build-env: 'VITE_ENCRYPTION_KEY=ci-dummy-key'
       postgres-db: 'kanban_test'
-      db-migration-command: 'npx drizzle-kit push --config=server/drizzle.config.js --force'
+      # push first stands for a database created before versioned migrations
+      # (prod), so migrate.js takes its baseline path; Docker Validation covers
+      # a fresh database.
+      db-migration-command: 'npx drizzle-kit push --config=server/drizzle.config.js --force && node server/db/migrate.js'
       db-rls-setup-command: 'node server/db/apply-rls.js'
-      rls-test-command: 'node --test server/tests/test-rls.js'
+      rls-test-command: 'node --test --test-concurrency=1 server/tests/test-rls.js server/tests/test-encrypt-tasks.js'
       test-env: |
         BETTER_AUTH_SECRET=ci-secret-for-better-auth-minimum-32-chars
         BETTER_AUTH_URL=http://localhost:3000
