@@ -140,7 +140,7 @@ Key inputs passed to the reusable:
 | Input            | Value                                                          |
 | ---------------- | -------------------------------------------------------------- |
 | `postgres-db`    | `kanban_test`                                                  |
-| `postgres-image` | `postgres:17-alpine`                                           |
+| `postgres-image` | `postgres:19-alpine`                                           |
 | `image-tag`      | `kanban-app:ci-test`                                           |
 | `app-env`        | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NODE_ENV=production` |
 
@@ -158,7 +158,7 @@ The reusable runs a single job (`🐳 Build & Validate Docker Image`) with these
 
 **DB Upgrade Check is off** (`db-upgrade-check: false`): it guards a production Postgres volume under compose, and production Postgres is a standalone Coolify database, not the compose service.
 
-**Why `postgres:17-alpine`?** It is the production major (`kanban-postgres` on Coolify), and `docker-compose.yml` is pinned to the same. Renovate does not bump Postgres majors: upgrade production, compose and this input together by hand.
+**Why `postgres:19-alpine`?** It is the production major (`kanban-postgres-19` on Coolify, since 2026-12-19), and `docker-compose.yml` is pinned to the same. Renovate does not bump Postgres majors: upgrade production, compose and this input together by hand.
 
 ---
 
