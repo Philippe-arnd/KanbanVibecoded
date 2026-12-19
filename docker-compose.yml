@@ -53,7 +53,9 @@ services:
       - 'POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}'
       - 'POSTGRES_DB=${POSTGRES_DB:-kanban_prod}'
     volumes:
-      - 'postgres_data:/var/lib/postgresql/data'
+      # Postgres 18+ images keep their data under /var/lib/postgresql/<major>/docker and refuse a
+      # volume on /var/lib/postgresql/data. A volume from 17 must be recreated (local dev only).
+      - 'postgres_data:/var/lib/postgresql'
     healthcheck:
       test:
         - CMD-SHELL
