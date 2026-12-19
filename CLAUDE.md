@@ -132,6 +132,8 @@ Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and 
 **Key gotchas:**
 
 - `BETTER_AUTH_SECRET` must be ≥32 chars — shorter values crash the auth module at import time
+- Renovate runs npm `<12` (`constraints` in `renovate.json`): npm 12 refuses registry tarballs with `bundleDependencies` (`@tailwindcss/oxide-wasm32-wasi`) in `--package-lock-only`, so every Tailwind lockfile update failed with `EALLOWREMOTE` (npm/cli#9800). Remove the constraint once npm/cli#9819 ships; never work around it with `allow-remote=all`.
+- `.trivyignore` is empty on purpose (2026-12-19): add an entry only for a finding checked to be unexploitable, with the reason.
 - `test-rls.js` uses `node:test` — run with `node --test`, never vitest
 - Gitleaks uses RE2: no negative lookaheads (`(?!...)`) — use path allowlists instead
 - PR Validation runs `drizzle-kit push --force` then `migrate.js` (the baseline path prod takes); Docker Validation boots on a fresh database (the plain path). `test-encrypt-tasks.js` runs with `test-rls.js` (`node --test --test-concurrency=1`): the re-encryption script touches every row
