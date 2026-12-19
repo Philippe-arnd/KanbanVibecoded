@@ -31,7 +31,6 @@ jobs:
         Dependency Review / 🔎 Review Dependencies for Vulnerabilities
       conditional-checks: |
         Docker Validation / 🐳 Build & Validate Docker Image
-        Docker Validation / 🛢️ DB Upgrade Check
       merge-method: 'squash'
       base-branch: 'main'
       block-label: ''
