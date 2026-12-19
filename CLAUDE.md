@@ -71,6 +71,7 @@ Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and 
 - `client/src/utils/positions.js` — Where a dropped task goes (midpoint of its neighbours); renumbers the column (`PUT /api/tasks/positions`) when positions get too close. Pure, tested in `positions.test.js`.
 - `client/src/hooks/useAuth.js` — Auth state
 - `client/src/KanbanApp.jsx` — The board page: wires the hooks, columns and drag-drop. UI pieces live in `client/src/components/` (`BoardHeader`, `SettingsMenu`, `KanbanColumn`, `TaskCard`, `TaskDetailsModal`, `Toaster` + `toast-context`, `RetroAssistant`).
+- `client/src/main.jsx` — reloads the page (at most once a minute) on `vite:preloadError`: a tab opened before a deploy asks for lazy chunks that no longer exist.
 - `client/public/sw.js` — Service worker (production builds only): offline app shell, cache-first `/assets/*`, never touches `/api/*`. Bump its `VERSION` to drop the caches.
 - Icon-only buttons carry a static `aria-label` (also what OpenLens reports for clicks): never put user data in it.
 - Columns are time-based: Today, Tomorrow, This Week, This Month, Later
@@ -90,7 +91,7 @@ Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and 
 ## Deployment (Coolify)
 
 - **Production is a Dockerfile app, not docker-compose** (since 2026-12-19): Coolify builds `Dockerfile`, waits for `/api/health` on the new container, switches Traefik to it, then stops the old one (rolling update, zero downtime). Every merge to `main` deploys this way. `docker-compose.yml` is for local dev and the CI compose job only; Coolify does no rolling updates for compose apps.
-- **The database is a standalone Coolify Postgres** (`kanban-postgres`, Postgres 17, internal only) with scheduled backups. `DATABASE_URL` uses the `kanban_app` role (no superuser, no BYPASSRLS, so RLS applies); `ADMIN_DATABASE_URL` uses `postgres` (migrations, RLS policies, seed). At boot `apply-rls.js` grants DML on `public` to the `DATABASE_URL` role and warns if that role bypasses RLS.
+- **The database is a standalone Coolify Postgres** (`kanban-postgres`, Postgres 17, internal only) with daily backups (03:17 UTC, kept locally and on the Scaleway S3 bucket). `DATABASE_URL` uses the `kanban_app` role (no superuser, no BYPASSRLS, so RLS applies); `ADMIN_DATABASE_URL` uses `postgres` (migrations, RLS policies, seed). `/api/health` runs `SELECT 1` through the app's own pool (503 on failure, skipped under `NODE_ENV=test`), so a container with a broken `DATABASE_URL` never passes the rolling update. At boot `apply-rls.js` grants DML on `public` to the `DATABASE_URL` role and warns if that role bypasses RLS.
 - **Migrations must stay backward-compatible (expand/contract)**: during a rolling update the old container still serves traffic on the migrated schema for a few seconds. Add columns/tables (nullable or with a default) in one release and start using them; drop or rename only in a later release, once no running code reads them. Never rename or drop a column in the same change that stops using it.
 - **Never add fixed host port mappings** (e.g., `3000:3000`) to `docker-compose.yml` — Coolify manages routing. Port mappings belong only in `docker-compose.override.yml` for local dev.
 - All FQDNs must use `https://` — Better Auth requires HTTPS for secure session cookies in production.
