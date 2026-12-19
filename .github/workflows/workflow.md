@@ -1,13 +1,14 @@
 # CI/CD Workflow Architecture
 
 This document describes the complete GitHub Actions CI/CD system for the kanban-app project.
-<!-- auto-merge validation: 2026-02-15 -->
 
 ---
 
 ## Overview
 
-The system consists of **7 workflow files**: `ci.yml` runs inline; the other 5 PR workflows are thin callers that delegate to reusable workflows in [`Philippe-arnd/reusable-workflow-vibecoded`](https://github.com/Philippe-arnd/reusable-workflow-vibecoded); `release.yml` is a standalone manual release workflow.
+The system consists of **9 workflow files**: `ci.yml` runs inline; the 4 PR workflows, `auto-merge.yml` and `weekly-pipeline.yml` are thin callers that delegate to reusable workflows in [`Philippe-arnd/reusable-workflow-vibecoded`](https://github.com/Philippe-arnd/reusable-workflow-vibecoded); `openlens-release.yml` records each merge in OpenLens; `release.yml` is a standalone manual release workflow.
+
+A merge to `main` is also what deploys production: Coolify builds the `Dockerfile` and rolls it out with zero downtime (see the Deployment section of `CLAUDE.md`). None of these workflows deploys.
 
 ```
 Every push to main/dev
@@ -21,6 +22,12 @@ Every PR targeting main (non-draft)
 
 When any of the above complete
   └── auto-merge.yml            → reusable-auto-merge.yml
+
+When Auto Merge completes (or on push to main)
+  └── openlens-release.yml      (records the commit as an OpenLens release)
+
+Sundays 03:00 UTC (or manual dispatch)
+  └── weekly-pipeline.yml       → the PR, security and Docker (compose) reusables on main
 
 Manual dispatch (or on release tag push)
   └── release.yml               (inline — creates tag + GitHub release)
@@ -38,8 +45,8 @@ Manual dispatch (or on release tag push)
 
 | Step          | Detail                |
 | ------------- | --------------------- |
-| 📥 Checkout   | `actions/checkout@v6` |
-| ⚙️ Node setup | Node 24, npm cache    |
+| 📥 Checkout   | `actions/checkout@v7` |
+| ⚙️ Node setup | Node 26, npm cache    |
 | 📦 Install    | `npm ci`              |
 | 🏗️ Build      | `npm run build`       |
 
@@ -54,13 +61,13 @@ Manual dispatch (or on release tag push)
 
 Key inputs passed to the reusable:
 
-| Input                  | Value                                                            |
-| ---------------------- | ---------------------------------------------------------------- |
-| `postgres-db`          | `kanban_test`                                                    |
-| `db-migration-command` | `npx drizzle-kit push --config=server/drizzle.config.js --force` |
-| `db-rls-setup-command` | `node server/db/apply-rls.js`                                    |
-| `rls-test-command`     | `node --test server/tests/test-rls.js`                           |
-| `test-env`             | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`                          |
+| Input                  | Value                                                                                         |
+| ---------------------- | --------------------------------------------------------------------------------------------- |
+| `postgres-db`          | `kanban_test`                                                                                 |
+| `db-migration-command` | `npx drizzle-kit push --config=server/drizzle.config.js --force && node server/db/migrate.js` |
+| `db-rls-setup-command` | `node server/db/apply-rls.js`                                                                 |
+| `rls-test-command`     | `node --test server/tests/test-rls.js`                                                        |
+| `test-env`             | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`                                                       |
 
 The reusable runs 4 jobs (3 parallel → report):
 
@@ -147,9 +154,11 @@ The reusable runs a single job (`🐳 Build & Validate Docker Image`) with these
 6. **Health check** — polls `GET /api/health` (30 retries × 3 s)
 7. **Cleanup** — always runs
 
-**Docker Compose mode** (`use-compose: true`) is also available in the reusable but not used here — kanban-app CI uses single Dockerfile mode because Coolify manages its own compose setup in production.
+**Docker Compose mode** (`use-compose: true`) is used only by the weekly pipeline; PR runs use single Dockerfile mode, which is also how production is built.
 
-**Why `postgres:17-alpine` (not 18)?** The `docker-compose.yml` is pinned to `postgres:16-alpine` for Coolify compatibility. Using 17 here keeps CI in a stable range without risking data volume incompatibility on the production server.
+**DB Upgrade Check is off** (`db-upgrade-check: false`): it guards a production Postgres volume under compose, and production Postgres is a standalone Coolify database, not the compose service.
+
+**Why `postgres:17-alpine`?** It is the production major (`kanban-postgres` on Coolify), and `docker-compose.yml` is pinned to the same. Renovate does not bump Postgres majors: upgrade production, compose and this input together by hand.
 
 ---
 
@@ -179,7 +188,7 @@ The reusable checks all 6 required checks via `gh pr checks`, skips draft/confli
 
 | Step                     | Detail                                                                    |
 | ------------------------ | ------------------------------------------------------------------------- |
-| 📥 Checkout              | `actions/checkout@v6`, full history (`fetch-depth: 0`)                    |
+| 📥 Checkout              | `actions/checkout@v7`, full history (`fetch-depth: 0`)                    |
 | 🏷️ Determine tag         | `YYYY.MM.DD`; if already taken → `YYYY.MM.DD-2`, `-3`, …                  |
 | 📝 Generate changelog    | Parses commits since last release tag, groups by conventional commit type |
 | 🔖 Create & push tag     | Annotated git tag pushed to origin                                        |
@@ -219,14 +228,7 @@ All **6** check names must be `SUCCESS`. Because these come from reusable workfl
 
 ### Docker Validation and auto-merge
 
-Docker Validation (`Docker Validation / 🐳 Build & Validate Docker Image`) is **not** in the required checks list because it is path-filtered — it only runs when `Dockerfile`, `docker-compose*.yml`, or `.dockerignore` change. Adding it as a required check would block all unrelated PRs where it never runs.
-
-**Current behaviour:** if Docker Validation runs and fails, it does **not** block auto-merge. The reusable `reusable-auto-merge.yml` only evaluates the `required-checks` list, and Docker is absent from it. The old inline `auto-merge.yml` had explicit logic to block on Docker failure; that logic was not carried over to the reusable.
-
-**Mitigation options** if stricter enforcement is needed:
-
-- Add `Docker Validation / 🐳 Build & Validate Docker Image` to the `required-checks` input in `auto-merge.yml` and mark it as optional in branch protection (merges will only be blocked when the check ran AND failed, not when it was skipped) — but this is not natively supported by GitHub branch protection
-- Add the optional-block logic upstream to `reusable-auto-merge.yml` via an `optional-block-checks` input
+Docker Validation is path-filtered (it only runs when `Dockerfile`, `docker-compose*.yml` or `.dockerignore` change), so it cannot be a required check. `auto-merge.yml` lists its jobs under `conditional-checks`: a PR waits for them and is not merged if they fail, but a PR where they were skipped merges normally. A failing Renovate PR gets an issue (`file-issue-on-failure`).
 
 > **When renaming jobs in the reusable:** update `auto-merge.yml` `required-checks` input AND the branch protection rules via:
 >

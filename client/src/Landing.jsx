@@ -1,7 +1,62 @@
 import React, { useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { CheckSquare, Monitor, Save, MousePointer, Code } from 'lucide-react'
+import {
+  Bot,
+  CalendarDays,
+  CheckSquare,
+  Code,
+  Lock,
+  Monitor,
+  MousePointer,
+  WifiOff,
+} from 'lucide-react'
 import { useAuth } from './hooks/useAuth'
+
+const FEATURES = [
+  {
+    title: 'Time Columns',
+    color: 'bg-[#FFC8A2]',
+    Icon: CalendarDays,
+    text: 'Today, Tomorrow, This Week, This Month, Later. Plan by when, not by status.',
+  },
+  {
+    title: 'Dual Space',
+    color: 'bg-[#FFB7C5]',
+    Icon: CheckSquare,
+    text: 'Switch between PRO and PERSONAL mode as fast as a floppy disk. No more mixing groceries and deadlines.',
+  },
+  {
+    title: 'Drag & Drop',
+    color: 'bg-[#FFDF91]',
+    Icon: MousePointer,
+    text: 'Click, hold, move. Deleted something by mistake? Hit Undo, no questions asked.',
+  },
+  {
+    title: 'Encrypted',
+    color: 'bg-[#89CFF0]',
+    Icon: Lock,
+    text: 'Task titles are encrypted at rest with a key per user, and the database only shows you your own rows.',
+  },
+  {
+    title: 'K-Liwy',
+    color: 'bg-[#88D8B0]',
+    Icon: Bot,
+    text: 'A pixel-art assistant who watches your workload and cheers you on (or tells you to slow down).',
+  },
+  {
+    title: 'Offline Ready',
+    color: 'bg-[#C9B8F0]',
+    Icon: WifiOff,
+    text: 'Install it on your phone or desktop. The app opens even when the modem is unplugged.',
+  },
+]
+
+const SYSTEM_CHECK = [
+  ['ENCRYPTION', 'AES-256-GCM'],
+  ['ROW LEVEL SECURITY', 'ON'],
+  ['BACKUPS', 'DAILY + OFF-SITE'],
+  ['DOWNTIME DURING UPDATES', '0 SEC'],
+]
 
 export function Landing() {
   const { session, loading } = useAuth()
@@ -47,7 +102,7 @@ export function Landing() {
         {/* HERO SECTION */}
         <div className="p-8 md:p-20 flex flex-col items-center text-center border-b-2 border-black bg-graphy">
           <div className="inline-block bg-[#FFC8A2] border-2 border-black px-4 py-1 mb-6 font-bold text-sm shadow-[4px_4px_0px_black] rotate-2">
-            NEW! VERSION 2.0
+            NEW! NOW WITH UNDO
           </div>
           <h1 className="text-4xl md:text-7xl font-black mb-6 uppercase tracking-tighter leading-none">
             Manage your life
@@ -77,49 +132,35 @@ export function Landing() {
         </div>
 
         {/* FEATURES GRID */}
-        <div className="grid grid-cols-1 md:grid-cols-3 divide-y-2 md:divide-y-0 md:divide-x-2 divide-black">
-          <div className="p-10 hover:bg-[#FFFFE1] transition-colors group">
-            <div className="w-16 h-16 bg-[#FFB7C5] border-2 border-black mb-6 flex items-center justify-center shadow-[4px_4px_0px_black] group-hover:translate-x-1 group-hover:translate-y-1 group-hover:shadow-none transition-all">
-              <CheckSquare size={32} />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-[2px] bg-black">
+          {FEATURES.map(({ title, color, Icon, text }) => (
+            <div
+              key={title}
+              className="p-10 bg-[#E0EBDD] hover:bg-[#FFFFE1] transition-colors group"
+            >
+              <div
+                className={`w-16 h-16 ${color} border-2 border-black mb-6 flex items-center justify-center shadow-[4px_4px_0px_black] group-hover:translate-x-1 group-hover:translate-y-1 group-hover:shadow-none transition-all`}
+              >
+                <Icon size={32} aria-hidden="true" />
+              </div>
+              <h3 className="text-2xl font-bold mb-3 uppercase">{title}</h3>
+              <p className="text-gray-700 leading-relaxed">{text}</p>
             </div>
-            <h3 className="text-2xl font-bold mb-3 uppercase">Dual Space</h3>
-            <p className="text-gray-700 leading-relaxed">
-              Switch between <strong>PRO</strong> and <strong>PERSONAL</strong> mode as fast as a
-              floppy disk. No more mixing groceries and deadlines.
-            </p>
-          </div>
-
-          <div className="p-10 hover:bg-[#FFFFE1] transition-colors group">
-            <div className="w-16 h-16 bg-[#FFDF91] border-2 border-black mb-6 flex items-center justify-center shadow-[4px_4px_0px_black] group-hover:translate-x-1 group-hover:translate-y-1 group-hover:shadow-none transition-all">
-              <MousePointer size={32} />
-            </div>
-            <h3 className="text-2xl font-bold mb-3 uppercase">Drag & Drop</h3>
-            <p className="text-gray-700 leading-relaxed">
-              Cutting-edge "Drag and Drop" technology. Tactile sensation guaranteed. Click, hold,
-              move. It's magic.
-            </p>
-          </div>
-
-          <div className="p-10 hover:bg-[#FFFFE1] transition-colors group">
-            <div className="w-16 h-16 bg-[#89CFF0] border-2 border-black mb-6 flex items-center justify-center shadow-[4px_4px_0px_black] group-hover:translate-x-1 group-hover:translate-y-1 group-hover:shadow-none transition-all">
-              <Save size={32} />
-            </div>
-            <h3 className="text-2xl font-bold mb-3 uppercase">Cloud Sync</h3>
-            <p className="mt-4 text-gray-400">
-              Your data is saved in the cloud. Accessible from any connected terminal.
-            </p>
-          </div>
+          ))}
         </div>
 
-        {/* TESTIMONIAL / TERMINAL */}
+        {/* SYSTEM CHECK / TERMINAL */}
         <div className="bg-black text-green-400 p-8 font-mono border-t-2 border-black">
-          <p className="mb-2">{'>'} RUNNING USER_REVIEWS.EXE...</p>
-          <p className="mb-4">{'>'} LOADING...</p>
-          <div className="border border-green-700 p-4 bg-gray-900 mb-4">
-            "Finally an app that doesn't look like all the others. The Windows 95 style is
-            incredible and it really helps me get organized."
-            <br />
-            <span className="text-white mt-2 block">- Marie, Project Manager</span>
+          <p className="mb-2">{'>'} RUNNING SYSTEM_CHECK.EXE...</p>
+          <div className="border border-green-700 p-4 bg-gray-900 mb-4 space-y-1">
+            {SYSTEM_CHECK.map(([label, value]) => (
+              <p key={label} className="flex justify-between gap-4">
+                <span>{label}</span>
+                <span className="text-white">
+                  {value} <span className="text-green-400">[OK]</span>
+                </span>
+              </p>
+            ))}
           </div>
           <p className="animate-pulse">{'>'} _</p>
         </div>
