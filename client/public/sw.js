@@ -5,6 +5,8 @@
 // - /api/* and other origins (OpenLens): never touched, never cached.
 // Bump VERSION to drop every cache on the next visit.
 const VERSION = 'v1'
+// Every deploy brings new hashed asset names: keep only the most recent ones.
+const MAX_ASSETS = 80
 const SHELL = `kanban-shell-${VERSION}`
 const ASSETS = `kanban-assets-${VERSION}`
 const PRECACHE = ['/index.html', '/manifest.json', '/favicon.svg', '/icon-any.png']
@@ -59,7 +61,11 @@ self.addEventListener('fetch', (event) => {
           fetch(request).then((response) => {
             if (response.ok) {
               const copy = response.clone()
-              caches.open(ASSETS).then((cache) => cache.put(request, copy))
+              caches.open(ASSETS).then(async (cache) => {
+                await cache.put(request, copy)
+                const keys = await cache.keys() // oldest first
+                await Promise.all(keys.slice(0, -MAX_ASSETS).map((k) => cache.delete(k)))
+              })
             }
             return response
           })
