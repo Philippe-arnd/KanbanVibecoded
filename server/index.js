@@ -117,7 +117,6 @@ app.use('/api', (req, res, next) => {
 // wrong DATABASE_URL never takes over from a working one. Unit tests have no
 // database, so the ping is skipped under NODE_ENV=test.
 app.get('/api/health', async (req, res) => {
-  if (isDraining()) return res.status(503).json({ status: 'draining' })
   if (process.env.NODE_ENV !== 'test') {
     try {
       await pingDb()
