@@ -14,9 +14,6 @@ services:
       # Task encryption at rest (server/crypto.js): 32 bytes, base64. Losing it
       # loses every task: keep a copy outside Coolify.
       - 'TASKS_ENCRYPTION_KEY=${TASKS_ENCRYPTION_KEY}'
-      # The old browser key, only to read tasks not yet re-encrypted
-      # (server/db/encrypt-tasks.js). Remove once every task is v1.
-      - 'LEGACY_ENCRYPTION_KEY=${VITE_ENCRYPTION_KEY:-}'
       - 'BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}'
       - 'BETTER_AUTH_URL=${SERVICE_URL_APP}'
       - 'SMTP_HOST=${SMTP_HOST}'

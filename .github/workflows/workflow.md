@@ -36,12 +36,12 @@ Manual dispatch (or on release tag push)
 **Implementation:** Inline (no reusable counterpart — different trigger)
 **Purpose:** Lightweight baseline check on every push, including `dev` where PR workflows don't apply.
 
-| Step          | Detail                                                  |
-| ------------- | ------------------------------------------------------- |
-| 📥 Checkout   | `actions/checkout@v6`                                   |
-| ⚙️ Node setup | Node 24, npm cache                                      |
-| 📦 Install    | `npm ci`                                                |
-| 🏗️ Build      | `npm run build` with `VITE_ENCRYPTION_KEY=ci-dummy-key` |
+| Step          | Detail                |
+| ------------- | --------------------- |
+| 📥 Checkout   | `actions/checkout@v6` |
+| ⚙️ Node setup | Node 24, npm cache    |
+| 📦 Install    | `npm ci`              |
+| 🏗️ Build      | `npm run build`       |
 
 ---
 
@@ -56,7 +56,6 @@ Key inputs passed to the reusable:
 
 | Input                  | Value                                                            |
 | ---------------------- | ---------------------------------------------------------------- |
-| `build-env`            | `VITE_ENCRYPTION_KEY=ci-dummy-key`                               |
 | `postgres-db`          | `kanban_test`                                                    |
 | `db-migration-command` | `npx drizzle-kit push --config=server/drizzle.config.js --force` |
 | `db-rls-setup-command` | `node server/db/apply-rls.js`                                    |
@@ -86,7 +85,6 @@ Key inputs passed to the reusable:
 
 | Input                  | Value                                      |
 | ---------------------- | ------------------------------------------ |
-| `build-env`            | `VITE_ENCRYPTION_KEY=ci-dummy-key`         |
 | `bundle-client-dir`    | `client` (output is `client/dist/assets/`) |
 | `semgrep-extra-config` | `.semgrep.yml`                             |
 | `bundle-js-limit-kb`   | `600`                                      |
@@ -137,7 +135,6 @@ Key inputs passed to the reusable:
 | `postgres-db`    | `kanban_test`                                                  |
 | `postgres-image` | `postgres:17-alpine`                                           |
 | `image-tag`      | `kanban-app:ci-test`                                           |
-| `build-args`     | `VITE_ENCRYPTION_KEY=ci-dummy-key`                             |
 | `app-env`        | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NODE_ENV=production` |
 
 The reusable runs a single job (`🐳 Build & Validate Docker Image`) with these steps:
@@ -293,14 +290,14 @@ The `🧪 Vitest Tests` job uploads the full `coverage/` directory as a **downlo
 
 ## Environment Variables Used in CI
 
-| Variable              | Value in CI                                                     | Purpose                                                  |
-| --------------------- | --------------------------------------------------------------- | -------------------------------------------------------- |
-| `VITE_ENCRYPTION_KEY` | `ci-dummy-key`                                                  | Required by Vite build (client-side crypto)              |
-| `DATABASE_URL`        | `postgresql://app_user:app_password@localhost:5432/kanban_test` | Non-superuser connection (RLS enforced)                  |
-| `ADMIN_DATABASE_URL`  | `postgresql://postgres:postgres@localhost:5432/kanban_test`     | Superuser connection (migrations, RLS setup)             |
-| `BETTER_AUTH_SECRET`  | `ci-secret-for-better-auth-minimum-32-chars`                    | Must be 32+ chars — shorter values crash the auth module |
-| `BETTER_AUTH_URL`     | `http://localhost:3000`                                         | Auth base URL                                            |
-| `GITHUB_TOKEN`        | Injected by GitHub                                              | Used by gitleaks, auto-merge, dependency review          |
+| Variable               | Value in CI                                                     | Purpose                                                                 |
+| ---------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `TASKS_ENCRYPTION_KEY` | 32-byte dummy (base64)                                          | Docker Validation: the server refuses to start in production without it |
+| `DATABASE_URL`         | `postgresql://app_user:app_password@localhost:5432/kanban_test` | Non-superuser connection (RLS enforced)                                 |
+| `ADMIN_DATABASE_URL`   | `postgresql://postgres:postgres@localhost:5432/kanban_test`     | Superuser connection (migrations, RLS setup)                            |
+| `BETTER_AUTH_SECRET`   | `ci-secret-for-better-auth-minimum-32-chars`                    | Must be 32+ chars — shorter values crash the auth module                |
+| `BETTER_AUTH_URL`      | `http://localhost:3000`                                         | Auth base URL                                                           |
+| `GITHUB_TOKEN`         | Injected by GitHub                                              | Used by gitleaks, auto-merge, dependency review                         |
 
 ---
 

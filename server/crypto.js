@@ -4,17 +4,9 @@
 // AES-256-GCM, with one key per user derived (HKDF-SHA256) from the
 // TASKS_ENCRYPTION_KEY master key. The key never reaches the browser: the
 // client sends and receives plain text over HTTPS.
-//
-// Before v1 the browser encrypted with crypto-js and VITE_ENCRYPTION_KEY, a key
-// baked into the public bundle. Those values (`U2FsdGVkX1…`, crypto-js's
-// "Salted__" header) are still read with LEGACY_ENCRYPTION_KEY until
-// server/db/encrypt-tasks.js has rewritten them all.
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
-import AES from 'crypto-js/aes.js'
-import Utf8 from 'crypto-js/enc-utf8.js'
 
 const PREFIX = 'v1:'
-const LEGACY_PREFIX = 'U2FsdGVkX1'
 const HKDF_SALT = 'kanban-tasks-v1'
 // Full 16-byte GCM tag, enforced on decrypt: a shorter one would weaken the
 // authentication (a truncated tag is easier to forge).
@@ -33,7 +25,6 @@ function readMasterKey() {
 }
 
 const master = readMasterKey()
-const legacyKey = process.env.LEGACY_ENCRYPTION_KEY || process.env.VITE_ENCRYPTION_KEY || ''
 
 if (!master && process.env.NODE_ENV === 'production') {
   // Refuse to run rather than store tasks in clear.
@@ -56,7 +47,6 @@ function userKey(userId) {
 }
 
 export const isV1 = (value) => typeof value === 'string' && value.startsWith(PREFIX)
-export const isLegacy = (value) => typeof value === 'string' && value.startsWith(LEGACY_PREFIX)
 
 /** Plain text → stored form for this user (unchanged without a master key). */
 export function encryptText(plain, userId) {
@@ -67,22 +57,12 @@ export function encryptText(plain, userId) {
   return PREFIX + Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString('base64url')
 }
 
-function decryptLegacy(value) {
-  if (!legacyKey) return value
-  try {
-    return AES.decrypt(value, legacyKey).toString(Utf8) || value
-  } catch {
-    return value
-  }
-}
-
 /**
- * Stored form → plain text. Reads v1 and legacy values; anything else is
- * returned as is (plain text written before any encryption).
+ * Stored form → plain text. Anything not in the v1 form is returned as is
+ * (plain text, e.g. a row written in dev without a key).
  * Throws when a v1 value does not authenticate (wrong key or tampered data).
  */
 export function decryptText(value, userId) {
-  if (isLegacy(value)) return decryptLegacy(value)
   if (!isV1(value)) return value
   if (!master) throw new Error('Encrypted task but TASKS_ENCRYPTION_KEY is not set')
   const data = Buffer.from(value.slice(PREFIX.length), 'base64url')
@@ -91,13 +71,10 @@ export function decryptText(value, userId) {
     authTagLength: TAG_LENGTH,
   })
   decipher.setAuthTag(data.subarray(12, 12 + TAG_LENGTH))
-  const plain = Buffer.concat([
+  return Buffer.concat([
     decipher.update(data.subarray(12 + TAG_LENGTH)),
     decipher.final(),
   ]).toString('utf8')
-  // A browser still running the pre-v1 bundle (a tab left open during the
-  // deploy) sends crypto-js ciphertext, which got wrapped in v1: unwrap it too.
-  return isLegacy(plain) ? decryptLegacy(plain) : plain
 }
 
 const mapSubtasks = (subtasks, fn) =>
