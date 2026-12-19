@@ -19,7 +19,11 @@ jobs:
     # Also run on failure: if all 4 triggering workflows failed, success-only would
     # never evaluate check-status, so a fully-broken Renovate PR would never get an
     # issue filed either. check-status re-derives real state from the checks API.
-    if: github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'
+    # Never for a fork's PR: its branch name and code are not ours, and this job
+    # holds a write token.
+    if: >-
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')
     uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-auto-merge.yml@main
     with:
       required-checks: |

@@ -44,4 +44,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/api/health || exit 1
 # Versioned migrations (server/drizzle) → RLS policies → re-encrypt old task
 # values (server/crypto.js, no-op once done) → seed user → server.
-CMD ["sh", "-c", "node server/db/migrate.js && node server/db/apply-rls.js && node server/db/encrypt-tasks.js && node scripts/seed-user.js && exec node server/index.js"]
+# Boot scripts run with OpenLens off (short-lived, nothing to report).
+CMD ["sh", "-c", "export OPENLENS_DISABLED=1; node server/db/migrate.js && node server/db/apply-rls.js && node server/db/encrypt-tasks.js && node scripts/seed-user.js && export OPENLENS_DISABLED=0 && exec node server/index.js"]

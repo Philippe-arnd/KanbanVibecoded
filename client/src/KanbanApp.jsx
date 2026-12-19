@@ -61,6 +61,7 @@ export default function KanbanApp() {
     toggleTask,
     updateTask,
     flushTask,
+    flushPending,
     clearCompletedTasks,
     moveTask,
   } = useTasks(session, { onError })
@@ -136,6 +137,8 @@ export default function KanbanApp() {
   const handleLogout = async () => {
     // Before logout(): it resets OpenLens, which sends what is queued.
     lensTrack('signed_out')
+    // Pending saves and deletions first: after logout() they would get a 401.
+    await flushPending()
     await logout()
     navigate('/')
   }

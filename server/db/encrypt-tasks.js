@@ -7,7 +7,13 @@
 // migration 0001 did after the #203 deploy).
 import { sql } from 'drizzle-orm'
 import { adminDb } from './index.js'
-import { encryptionEnabled, needsReencryption, decryptText, encryptTaskFields } from '../crypto.js'
+import {
+  encryptionEnabled,
+  isV1,
+  needsReencryption,
+  decryptText,
+  encryptTaskFields,
+} from '../crypto.js'
 
 async function run() {
   if (!adminDb) {
@@ -22,6 +28,27 @@ async function run() {
   const { rows } = await adminDb.execute(
     sql`SELECT id, user_id, title, subtasks FROM tasks ORDER BY id`
   )
+
+  // Wrong key guard: a well-formed but different TASKS_ENCRYPTION_KEY would
+  // let the container start, show every task as unreadable and encrypt new
+  // ones with that key. Failing here stops the boot, so a rolling update
+  // keeps the previous container.
+  const encrypted = rows.filter((r) => isV1(r.title)).slice(0, 20)
+  const undecryptable = encrypted.filter((r) => {
+    try {
+      decryptText(r.title, r.user_id)
+      return false
+    } catch {
+      return true
+    }
+  })
+  if (encrypted.length > 0 && undecryptable.length === encrypted.length) {
+    console.error(
+      `[encrypt] TASKS_ENCRYPTION_KEY does not decrypt any of ${encrypted.length} stored tasks: wrong key, refusing to start`
+    )
+    process.exit(1)
+  }
+
   const stale = rows.filter((r) => needsReencryption(r))
   if (stale.length === 0) {
     console.log(`[encrypt] ${rows.length} tasks, all already encrypted`)
@@ -32,13 +59,23 @@ async function run() {
     await tx.execute(
       sql`CREATE TABLE IF NOT EXISTS tasks_backup_pre_v1 AS TABLE tasks WITH NO DATA`
     )
+    // It holds titles in clear: RLS on with no policy, so only the admin role
+    // (owner, superuser) reads it, not DATABASE_URL's role, which apply-rls.js
+    // grants on every table.
+    await tx.execute(sql`ALTER TABLE tasks_backup_pre_v1 ENABLE ROW LEVEL SECURITY`)
+    await tx.execute(sql`ALTER TABLE tasks_backup_pre_v1 FORCE ROW LEVEL SECURITY`)
     // Only rows not saved yet: a second partial run keeps the first copy.
     await tx.execute(sql`
       INSERT INTO tasks_backup_pre_v1
       SELECT t.* FROM tasks t
       WHERE NOT EXISTS (SELECT 1 FROM tasks_backup_pre_v1 b WHERE b.id = t.id)
     `)
-    for (const row of stale) {
+    // Re-read under lock: during a rolling update the previous container may
+    // have written these rows since the first read.
+    const { rows: locked } = await tx.execute(
+      sql`SELECT id, user_id, title, subtasks FROM tasks ORDER BY id FOR UPDATE`
+    )
+    for (const row of locked.filter((r) => needsReencryption(r))) {
       const plain = {
         title: decryptText(row.title, row.user_id),
         subtasks: Array.isArray(row.subtasks)

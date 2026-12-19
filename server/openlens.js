@@ -18,8 +18,10 @@ const key = process.env.OPENLENS_KEY || process.env.VITE_OPENLENS_KEY
 // Same release name as the browser (client/vite.config.js: 7-character commit).
 const release = (process.env.SOURCE_COMMIT || '').slice(0, 7) || undefined
 
+// OPENLENS_DISABLED=1: the short-lived boot scripts (Dockerfile CMD) import the
+// database module too, but have nothing to report and exit without a flush.
 export const lens =
-  host && key && process.env.NODE_ENV !== 'test'
+  host && key && process.env.NODE_ENV !== 'test' && process.env.OPENLENS_DISABLED !== '1'
     ? new OpenLens({
         host,
         key,
@@ -92,8 +94,9 @@ export async function uploadSourcemaps(
   }
 }
 
-if (lens) {
-  lens.captureUncaught()
-  // Send the open stats window before the container stops.
-  process.once('SIGTERM', () => void lens.shutdown())
+if (lens) lens.captureUncaught()
+
+/** Sends the open stats window; index.js awaits it before exiting on SIGTERM. */
+export async function lensShutdown() {
+  if (lens) await lens.shutdown()
 }
