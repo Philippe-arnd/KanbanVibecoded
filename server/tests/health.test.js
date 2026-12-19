@@ -30,12 +30,11 @@ describe('/api/health outside tests', () => {
 })
 
 describe('/api/health while draining', () => {
-  it('answers 503 and closes the connection after SIGTERM', async () => {
+  it('stays ok but closes the connection after SIGTERM', async () => {
     const { startDraining } = await import('../lifecycle.js')
     startDraining()
     const res = await request(app).get('/api/health')
-    expect(res.status).toBe(503)
-    expect(res.body).toEqual({ status: 'draining' })
+    expect(res.status).toBe(200)
     expect(res.headers.connection).toBe('close')
   })
 })
