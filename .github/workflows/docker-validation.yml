@@ -30,6 +30,10 @@ jobs:
     with:
       postgres-db: 'kanban_test'
       postgres-image: 'postgres:17-alpine'
+      # Production Postgres is the standalone Coolify database, not the compose
+      # service: compose is dev/CI only and has no volume to protect, so a major
+      # change of its image is not a prod migration (see CLAUDE.md, Deployment).
+      db-upgrade-check: false
       image-tag: 'kanban-app:ci-test'
       app-env: |
         BETTER_AUTH_SECRET=ci-secret-for-better-auth-minimum-32-chars
