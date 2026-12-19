@@ -27,27 +27,28 @@ When any of the above complete
 
 ### Files Created or Modified
 
-| File | Status |
-|------|--------|
-| `server/vitest.config.ts` | Created |
-| `.github/workflows/ci.yml` | Modified |
-| `.github/workflows/pr-validation.yml` | Created |
-| `.github/workflows/security-performance.yml` | Created |
-| `.github/workflows/dependency-review.yml` | Created |
-| `.github/workflows/docker-validation.yml` | Created |
-| `.github/workflows/auto-merge.yml` | Created |
-| `.github/workflows/workflow.md` | Created |
-| `.gitleaks.toml` | Created |
-| `.semgrep.yml` | Created |
-| `.semgrepignore` | Created |
-| `package.json` | Modified (test scripts + @vitest/coverage-v8) |
-| `server/index.js` | Fixed (unused imports removed) |
+| File                                         | Status                                        |
+| -------------------------------------------- | --------------------------------------------- |
+| `server/vitest.config.ts`                    | Created                                       |
+| `.github/workflows/ci.yml`                   | Modified                                      |
+| `.github/workflows/pr-validation.yml`        | Created                                       |
+| `.github/workflows/security-performance.yml` | Created                                       |
+| `.github/workflows/dependency-review.yml`    | Created                                       |
+| `.github/workflows/docker-validation.yml`    | Created                                       |
+| `.github/workflows/auto-merge.yml`           | Created                                       |
+| `.github/workflows/workflow.md`              | Created                                       |
+| `.gitleaks.toml`                             | Created                                       |
+| `.semgrep.yml`                               | Created                                       |
+| `.semgrepignore`                             | Created                                       |
+| `package.json`                               | Modified (test scripts + @vitest/coverage-v8) |
+| `server/index.js`                            | Fixed (unused imports removed)                |
 
 ---
 
 ## Key Design Decisions
 
 ### Two-DB-User Pattern in CI
+
 CI creates both `postgres` (superuser) and `app_user` (non-superuser). Migrations run as postgres; vitest and RLS tests run as `app_user`. PostgreSQL superusers bypass RLS by default, so this is necessary for RLS tests to be meaningful.
 
 ```bash
@@ -56,18 +57,23 @@ ADMIN_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/kanban_test # m
 ```
 
 ### node:test vs vitest
+
 `server/tests/test-rls.js` uses Node's native `node:test` module and must be run with `node --test`, not via vitest. Both test suites run in `pr-validation.yml` using `set +e` to capture exit codes independently so both always run.
 
 ### Gitleaks RE2 Engine
+
 Gitleaks uses the RE2 regex engine which does **not** support negative lookaheads (`(?!...)`). The initial `.gitleaks.toml` used `(?!localhost)` and caused a panic. Fixed by using `[^/\s]+\.[^/\s]+` (requires a dot in the hostname) and adding `.github/` to path allowlists.
 
 ### BETTER_AUTH_SECRET Length
+
 Must be ≥32 characters. Shorter values cause the Better Auth module to crash at load time, which silently kills all vitest tests with no obvious error.
 
 ### workflow_run Bootstrap Issue
+
 `auto-merge.yml` uses `workflow_run` trigger which only fires from workflows **already on the default branch (main)**. PR #20 (which added auto-merge.yml) couldn't auto-merge itself. It was merged manually, and subsequent PRs auto-merge correctly.
 
 ### Docker Port Constraint
+
 Coolify manages host port routing, so `docker-compose.yml` must not have fixed host port mappings. Docker validation mirrors this: uses `-p 3000` (no host port) and retrieves the dynamic port with `docker port test-app 3000 | cut -d: -f2`.
 
 ---
@@ -75,24 +81,29 @@ Coolify manages host port routing, so `docker-compose.yml` must not have fixed h
 ## Bugs Encountered and Fixed
 
 ### 1. ESLint Failure (Quick Checks)
+
 **Error:** `'db' is defined but never used`, `'and' is defined but never used` in `server/index.js`
 **Fix:** Removed `db` and `and` from their respective imports. `withRLS` wraps all DB access; `eq` is the only drizzle-orm operator used.
 
 ### 2. PR Comment 403 (Database & API Tests)
+
 **Error:** `RequestError [HttpError]: Resource not accessible by integration` when posting PR comment
 **Cause:** `db-and-api-tests` job had no `permissions` block; default GITHUB_TOKEN doesn't include `pull-requests: write`
 **Fix:** Added `permissions: pull-requests: write` to the job.
 
 ### 3. Gitleaks RE2 Regex Panic
+
 **Error:** `panic: regexp: Compile(...): error parsing regexp: bad perl operator: (?!`
 **Fix:** Replaced negative lookahead with dot-in-hostname pattern. Added `@postgres:` and `@test-postgres:` to allowlist regexes.
 
 ### 4. Gitleaks False Positive on CI Placeholder Secret
+
 **Error:** `jwt-better-auth-secret` rule fired on `BETTER_AUTH_SECRET: ci-secret-for-better-auth-minimum-32-chars` in workflow files
 **Cause:** Rule-level regex allowlists in Gitleaks don't suppress matches reliably in RE2
 **Fix:** Added `.github/` to both global `[allowlist] paths` and each custom rule's `[rules.allowlist] paths`.
 
 ### 5. Dependency Review Not Supported
+
 **Error:** `Dependency review is not supported on this repository. Please ensure that Dependency graph is enabled`
 **Fix:** `gh api --method PUT repos/Philippe-arnd/KanbanVibecoded/vulnerability-alerts` — enables the dependency graph/vulnerability alerts API.
 
@@ -100,13 +111,13 @@ Coolify manages host port routing, so `docker-compose.yml` must not have fixed h
 
 ## Required Checks for Auto-Merge
 
-| Check Name | Source Workflow |
-|------------|----------------|
-| Quick Checks | PR Validation |
-| Database & API Tests | PR Validation |
-| Secret Detection | Security & Performance |
-| Security Scan | Security & Performance |
-| Review Dependencies for Vulnerabilities | Dependency Review |
+| Check Name                              | Source Workflow        |
+| --------------------------------------- | ---------------------- |
+| Quick Checks                            | PR Validation          |
+| Database & API Tests                    | PR Validation          |
+| Secret Detection                        | Security & Performance |
+| Security Scan                           | Security & Performance |
+| Review Dependencies for Vulnerabilities | Dependency Review      |
 
 "Build & Validate Docker Image" is intentionally excluded — it only runs when Docker-related files change.
 
@@ -152,20 +163,25 @@ Cherry-picked the fix onto a fresh branch. Replaced the single `format()` call w
 ### Bugs Encountered and Fixed
 
 #### 1. Dirty Branch (PR #24)
+
 **Cause:** Created branch from stale local `main` (hadn't pulled after PR #23 squash merge). PR diff showed 8 files changed instead of 1.
 **Fix:** `git fetch origin && git rebase origin/main <branch>` — git dropped the already-merged commits automatically. Then `git push --force-with-lease`.
 
 #### 2. Stale Branch Protection Rules (PR #24)
+
 **Cause:** Branch protection rules on `main` still had old check names (`"Quick Checks"`, `"Database & API Tests"`) that no longer matched new emoji-prefixed job names. 5 checks showed as permanently pending.
 **Fix:**
+
 ```bash
 gh api repos/Philippe-arnd/KanbanVibecoded/branches/main/protection/required_status_checks/contexts \
   --method PUT --input - <<<'["✅ Quick Checks","🧪 Vitest Tests","🔒 RLS Tests","🔑 Secret Detection","🛡️ Security Scan","🔎 Review Dependencies for Vulnerabilities"]'
 ```
 
 #### 3. `format()` Newline Bug (PR #24 → fixed in #25)
+
 **Cause:** `format()` in GitHub Actions outputs literal `\n` strings — NOT real newlines. Multi-line markdown tables built with `format('...\n...')` render as one broken line.
 **Fix:** Each table row as its own YAML line in the `body: |` block:
+
 ```yaml
 body: |
   ${{ '| Metric | Coverage | Status |' }}
@@ -174,6 +190,7 @@ body: |
 ```
 
 #### 4. Fix Commit Missed the Merge Window (PR #24 → PR #25)
+
 **Cause:** PR #24 was auto-merged before the newline fix was pushed (auto-merge had already queued from a prior successful run).
 **Fix:** `git cherry-pick <commit>` onto a fresh branch from `origin/main`, then opened PR #25.
 
@@ -181,14 +198,14 @@ body: |
 
 ### Updated Required Checks
 
-| Check Name | Source Workflow | Job |
-|------------|----------------|-----|
-| ✅ Quick Checks | PR Validation | `quick-checks` |
-| 🧪 Vitest Tests | PR Validation | `vitest-tests` |
-| 🔒 RLS Tests | PR Validation | `rls-tests` |
-| 🔑 Secret Detection | Security & Performance | `secret-detection` |
-| 🛡️ Security Scan | Security & Performance | `security-scan` |
-| 🔎 Review Dependencies for Vulnerabilities | Dependency Review | `dependency-review` |
+| Check Name                                 | Source Workflow        | Job                 |
+| ------------------------------------------ | ---------------------- | ------------------- |
+| ✅ Quick Checks                            | PR Validation          | `quick-checks`      |
+| 🧪 Vitest Tests                            | PR Validation          | `vitest-tests`      |
+| 🔒 RLS Tests                               | PR Validation          | `rls-tests`         |
+| 🔑 Secret Detection                        | Security & Performance | `secret-detection`  |
+| 🛡️ Security Scan                           | Security & Performance | `security-scan`     |
+| 🔎 Review Dependencies for Vulnerabilities | Dependency Review      | `dependency-review` |
 
 "🐳 Build & Validate Docker Image" is intentionally excluded — it only runs on Docker-related file changes.
 

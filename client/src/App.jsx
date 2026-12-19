@@ -13,7 +13,7 @@ export function App() {
     <Router>
       <Suspense fallback={null}>
         <Routes>
-          {/* Route racine : Affiche la Landing Page */}
+          {/* Root route: the landing page */}
           <Route path="/" element={<Landing />} />
 
           {/* Sign-in forms; a signed-in user is sent on to /app */}

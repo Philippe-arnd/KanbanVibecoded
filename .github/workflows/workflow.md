@@ -36,12 +36,12 @@ Manual dispatch (or on release tag push)
 **Implementation:** Inline (no reusable counterpart — different trigger)
 **Purpose:** Lightweight baseline check on every push, including `dev` where PR workflows don't apply.
 
-| Step | Detail |
-|------|--------|
-| 📥 Checkout | `actions/checkout@v6` |
-| ⚙️ Node setup | Node 24, npm cache |
-| 📦 Install | `npm ci` |
-| 🏗️ Build | `npm run build` with `VITE_ENCRYPTION_KEY=ci-dummy-key` |
+| Step          | Detail                                                  |
+| ------------- | ------------------------------------------------------- |
+| 📥 Checkout   | `actions/checkout@v6`                                   |
+| ⚙️ Node setup | Node 24, npm cache                                      |
+| 📦 Install    | `npm ci`                                                |
+| 🏗️ Build      | `npm run build` with `VITE_ENCRYPTION_KEY=ci-dummy-key` |
 
 ---
 
@@ -54,16 +54,17 @@ Manual dispatch (or on release tag push)
 
 Key inputs passed to the reusable:
 
-| Input | Value |
-|-------|-------|
-| `build-env` | `VITE_ENCRYPTION_KEY=ci-dummy-key` |
-| `postgres-db` | `kanban_test` |
+| Input                  | Value                                                            |
+| ---------------------- | ---------------------------------------------------------------- |
+| `build-env`            | `VITE_ENCRYPTION_KEY=ci-dummy-key`                               |
+| `postgres-db`          | `kanban_test`                                                    |
 | `db-migration-command` | `npx drizzle-kit push --config=server/drizzle.config.js --force` |
-| `db-rls-setup-command` | `node server/db/apply-rls.js` |
-| `rls-test-command` | `node --test server/tests/test-rls.js` |
-| `test-env` | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` |
+| `db-rls-setup-command` | `node server/db/apply-rls.js`                                    |
+| `rls-test-command`     | `node --test server/tests/test-rls.js`                           |
+| `test-env`             | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`                          |
 
 The reusable runs 4 jobs (3 parallel → report):
+
 ```
 ✅ Quick Checks  ──┐
 🧪 Vitest Tests  ──┤──► 📊 Test Report (PR comment)
@@ -83,15 +84,16 @@ The reusable runs 4 jobs (3 parallel → report):
 
 Key inputs passed to the reusable:
 
-| Input | Value |
-|-------|-------|
-| `build-env` | `VITE_ENCRYPTION_KEY=ci-dummy-key` |
-| `bundle-client-dir` | `client` (output is `client/dist/assets/`) |
-| `semgrep-extra-config` | `.semgrep.yml` |
-| `bundle-js-limit-kb` | `600` |
-| `bundle-css-limit-kb` | `80` |
+| Input                  | Value                                      |
+| ---------------------- | ------------------------------------------ |
+| `build-env`            | `VITE_ENCRYPTION_KEY=ci-dummy-key`         |
+| `bundle-client-dir`    | `client` (output is `client/dist/assets/`) |
+| `semgrep-extra-config` | `.semgrep.yml`                             |
+| `bundle-js-limit-kb`   | `600`                                      |
+| `bundle-css-limit-kb`  | `80`                                       |
 
 The reusable runs 4 jobs (3 parallel → report):
+
 ```
 🔑 Secret Detection  ──┐
 🛡️ Security Scan     ──┤──► 📋 Security Report (PR comment)
@@ -107,12 +109,12 @@ The reusable runs 4 jobs (3 parallel → report):
 
 Key inputs passed to the reusable:
 
-| Input | Value |
-|-------|-------|
-| `fail-on-severity` | `high` |
-| `allow-licenses` | MIT, Apache-2.0, BSD-*, ISC, 0BSD |
+| Input                         | Value                                                         |
+| ----------------------------- | ------------------------------------------------------------- |
+| `fail-on-severity`            | `high`                                                        |
+| `allow-licenses`              | MIT, Apache-2.0, BSD-*, ISC, 0BSD                             |
 | `allow-dependencies-licenses` | All 12 `lightningcss` platform packages (MPL-2.0, build-only) |
-| `openssf-warn-level` | `3` |
+| `openssf-warn-level`          | `3`                                                           |
 
 ---
 
@@ -121,6 +123,7 @@ Key inputs passed to the reusable:
 **Trigger:** PR targeting `main` (path-filtered), **or push of a release tag** (`YYYY.MM.DD` / `YYYY.MM.DD-X`)
 
 **Path filter (PR only):**
+
 - `Dockerfile`, `docker-compose*.yml`, `.dockerignore`
 
 **Skip condition:** Draft PRs
@@ -129,13 +132,13 @@ Key inputs passed to the reusable:
 
 Key inputs passed to the reusable:
 
-| Input | Value |
-|-------|-------|
-| `postgres-db` | `kanban_test` |
-| `postgres-image` | `postgres:17-alpine` |
-| `image-tag` | `kanban-app:ci-test` |
-| `build-args` | `VITE_ENCRYPTION_KEY=ci-dummy-key` |
-| `app-env` | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NODE_ENV=production` |
+| Input            | Value                                                          |
+| ---------------- | -------------------------------------------------------------- |
+| `postgres-db`    | `kanban_test`                                                  |
+| `postgres-image` | `postgres:17-alpine`                                           |
+| `image-tag`      | `kanban-app:ci-test`                                           |
+| `build-args`     | `VITE_ENCRYPTION_KEY=ci-dummy-key`                             |
+| `app-env`        | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NODE_ENV=production` |
 
 The reusable runs a single job (`🐳 Build & Validate Docker Image`) with these steps:
 
@@ -160,12 +163,12 @@ The reusable runs a single job (`🐳 Build & Validate Docker Image`) with these
 
 Key inputs passed to the reusable:
 
-| Input | Value |
-|-------|-------|
+| Input             | Value                     |
+| ----------------- | ------------------------- |
 | `required-checks` | 6 check names (see below) |
-| `merge-method` | `squash` |
-| `base-branch` | `main` |
-| `block-label` | `major-update` |
+| `merge-method`    | `squash`                  |
+| `base-branch`     | `main`                    |
+| `block-label`     | `major-update`            |
 
 The reusable checks all 6 required checks via `gh pr checks`, skips draft/conflicting/blocked PRs, and squash-merges when everything is green.
 
@@ -177,28 +180,28 @@ The reusable checks all 6 required checks via `gh pr checks`, skips draft/confli
 **Implementation:** Inline
 **Permissions:** `contents: write`
 
-| Step | Detail |
-|------|--------|
-| 📥 Checkout | `actions/checkout@v6`, full history (`fetch-depth: 0`) |
-| 🏷️ Determine tag | `YYYY.MM.DD`; if already taken → `YYYY.MM.DD-2`, `-3`, … |
-| 📝 Generate changelog | Parses commits since last release tag, groups by conventional commit type |
-| 🔖 Create & push tag | Annotated git tag pushed to origin |
-| 🚀 Create GitHub release | Full release with grouped changelog + optional notes |
+| Step                     | Detail                                                                    |
+| ------------------------ | ------------------------------------------------------------------------- |
+| 📥 Checkout              | `actions/checkout@v6`, full history (`fetch-depth: 0`)                    |
+| 🏷️ Determine tag         | `YYYY.MM.DD`; if already taken → `YYYY.MM.DD-2`, `-3`, …                  |
+| 📝 Generate changelog    | Parses commits since last release tag, groups by conventional commit type |
+| 🔖 Create & push tag     | Annotated git tag pushed to origin                                        |
+| 🚀 Create GitHub release | Full release with grouped changelog + optional notes                      |
 
 **Tag format:** `YYYY.MM.DD` (first release of the day) or `YYYY.MM.DD-X` (subsequent).
 
 **Changelog groups:**
 
-| Group | Commit types |
-|-------|-------------|
-| 🚀 Features | `feat` |
-| 🐛 Bug Fixes | `fix` |
-| ⚡ Performance | `perf` |
-| 🔒 Security | `sec`, `security` |
-| 🏗️ CI / Infra | `ci`, `build`, `infra` |
-| ♻️ Refactor / Tests | `refactor`, `test` |
-| 📦 Dependencies | `chore` (collapsed into a single summary link) |
-| 📝 Other | `docs`, `style`, `revert`, `other` |
+| Group               | Commit types                                   |
+| ------------------- | ---------------------------------------------- |
+| 🚀 Features         | `feat`                                         |
+| 🐛 Bug Fixes        | `fix`                                          |
+| ⚡ Performance      | `perf`                                         |
+| 🔒 Security         | `sec`, `security`                              |
+| 🏗️ CI / Infra       | `ci`, `build`, `infra`                         |
+| ♻️ Refactor / Tests | `refactor`, `test`                             |
+| 📦 Dependencies     | `chore` (collapsed into a single summary link) |
+| 📝 Other            | `docs`, `style`, `revert`, `other`             |
 
 Pushing the release tag also triggers `docker-validation.yml` (full Docker build + Trivy scan + health check on the final image).
 
@@ -208,14 +211,14 @@ Pushing the release tag also triggers `docker-validation.yml` (full Docker build
 
 All **6** check names must be `SUCCESS`. Because these come from reusable workflows, GitHub reports them as `"Caller Workflow / Job Name"`:
 
-| Check Name (as seen in GitHub UI) | Source Workflow | Reusable Job |
-|-----------------------------------|----------------|--------------|
-| `PR Validation / ✅ Quick Checks` | PR Validation | `quick-checks` |
-| `PR Validation / 🧪 Vitest Tests` | PR Validation | `vitest-tests` |
-| `PR Validation / 🔒 RLS Tests` | PR Validation | `rls-tests` |
-| `Security & Performance / 🔑 Secret Detection` | Security & Performance | `secret-detection` |
-| `Security & Performance / 🛡️ Security Scan` | Security & Performance | `security-scan` |
-| `Dependency Review / 🔎 Review Dependencies for Vulnerabilities` | Dependency Review | `dependency-review` |
+| Check Name (as seen in GitHub UI)                                | Source Workflow        | Reusable Job        |
+| ---------------------------------------------------------------- | ---------------------- | ------------------- |
+| `PR Validation / ✅ Quick Checks`                                | PR Validation          | `quick-checks`      |
+| `PR Validation / 🧪 Vitest Tests`                                | PR Validation          | `vitest-tests`      |
+| `PR Validation / 🔒 RLS Tests`                                   | PR Validation          | `rls-tests`         |
+| `Security & Performance / 🔑 Secret Detection`                   | Security & Performance | `secret-detection`  |
+| `Security & Performance / 🛡️ Security Scan`                      | Security & Performance | `security-scan`     |
+| `Dependency Review / 🔎 Review Dependencies for Vulnerabilities` | Dependency Review      | `dependency-review` |
 
 ### Docker Validation and auto-merge
 
@@ -224,10 +227,12 @@ Docker Validation (`Docker Validation / 🐳 Build & Validate Docker Image`) is 
 **Current behaviour:** if Docker Validation runs and fails, it does **not** block auto-merge. The reusable `reusable-auto-merge.yml` only evaluates the `required-checks` list, and Docker is absent from it. The old inline `auto-merge.yml` had explicit logic to block on Docker failure; that logic was not carried over to the reusable.
 
 **Mitigation options** if stricter enforcement is needed:
+
 - Add `Docker Validation / 🐳 Build & Validate Docker Image` to the `required-checks` input in `auto-merge.yml` and mark it as optional in branch protection (merges will only be blocked when the check ran AND failed, not when it was skipped) — but this is not natively supported by GitHub branch protection
 - Add the optional-block logic upstream to `reusable-auto-merge.yml` via an `optional-block-checks` input
 
 > **When renaming jobs in the reusable:** update `auto-merge.yml` `required-checks` input AND the branch protection rules via:
+>
 > ```bash
 > gh api repos/Philippe-arnd/KanbanVibecoded/branches/main/protection/required_status_checks/contexts \
 >   --method PUT --input - <<< '["PR Validation / ✅ Quick Checks", ...]'
@@ -240,10 +245,12 @@ Docker Validation (`Docker Validation / 🐳 Build & Validate Docker Image`) is 
 ### `.gitleaks.toml`
 
 Global allowlist covers:
+
 - **Paths:** `*.md`, `*.test.*`, `*.spec.*`, `server/tests/`, `.env.example`
 - **Regexes:** test/placeholder/example/dummy/ci prefixed values, `localhost` URLs, CI postgres connection strings, `${{ ... }}` GitHub Actions expressions
 
 Three custom rules with allowlists:
+
 - `generic-api-key` — detects `api_key = "..."` patterns
 - `jwt-better-auth-secret` — detects `BETTER_AUTH_SECRET = "..."` patterns
 - `database-url-with-credentials` — detects non-localhost `postgres://user:pass@host` patterns
@@ -252,18 +259,18 @@ Three custom rules with allowlists:
 
 10 custom security rules for JavaScript:
 
-| Rule ID | Severity | CWE |
-|---------|----------|-----|
-| `weak-hash-md5` | WARNING | CWE-327 |
-| `weak-hash-sha1` | WARNING | CWE-327 |
-| `hardcoded-secret-assignment` | ERROR | CWE-798 |
-| `insecure-cookie-secure-false` | WARNING | CWE-614 |
-| `insecure-cookie-httponly-false` | WARNING | CWE-1004 |
-| `sql-injection-string-concat` | ERROR | CWE-89 |
-| `xss-innerhtml` | WARNING | CWE-79 |
-| `xss-dangerously-set-inner-html` | WARNING | CWE-79 |
-| `insecure-math-random-security` | ERROR | CWE-338 |
-| `sensitive-data-localstorage-password` | ERROR | CWE-312 |
+| Rule ID                                | Severity | CWE      |
+| -------------------------------------- | -------- | -------- |
+| `weak-hash-md5`                        | WARNING  | CWE-327  |
+| `weak-hash-sha1`                       | WARNING  | CWE-327  |
+| `hardcoded-secret-assignment`          | ERROR    | CWE-798  |
+| `insecure-cookie-secure-false`         | WARNING  | CWE-614  |
+| `insecure-cookie-httponly-false`       | WARNING  | CWE-1004 |
+| `sql-injection-string-concat`          | ERROR    | CWE-89   |
+| `xss-innerhtml`                        | WARNING  | CWE-79   |
+| `xss-dangerously-set-inner-html`       | WARNING  | CWE-79   |
+| `insecure-math-random-security`        | ERROR    | CWE-338  |
+| `sensitive-data-localstorage-password` | ERROR    | CWE-312  |
 
 ---
 
@@ -271,9 +278,9 @@ Three custom rules with allowlists:
 
 Each workflow that posts PR comments uses an HTML comment as a sentinel so the comment is updated in-place rather than duplicated on every push:
 
-| Sentinel | Workflow | Content |
-|----------|---------|---------|
-| `<!-- ci-test-results -->` | PR Validation | Suite status, coverage metrics, artifact link |
+| Sentinel                      | Workflow               | Content                                                   |
+| ----------------------------- | ---------------------- | --------------------------------------------------------- |
+| `<!-- ci-test-results -->`    | PR Validation          | Suite status, coverage metrics, artifact link             |
 | `<!-- ci-security-report -->` | Security & Performance | Security check status, bundle sizes in KB with % of limit |
 
 Dependency Review uses the built-in comment feature of `actions/dependency-review-action` (no custom sentinel needed).
@@ -286,20 +293,21 @@ The `🧪 Vitest Tests` job uploads the full `coverage/` directory as a **downlo
 
 ## Environment Variables Used in CI
 
-| Variable | Value in CI | Purpose |
-|----------|-------------|---------|
-| `VITE_ENCRYPTION_KEY` | `ci-dummy-key` | Required by Vite build (client-side crypto) |
-| `DATABASE_URL` | `postgresql://app_user:app_password@localhost:5432/kanban_test` | Non-superuser connection (RLS enforced) |
-| `ADMIN_DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/kanban_test` | Superuser connection (migrations, RLS setup) |
-| `BETTER_AUTH_SECRET` | `ci-secret-for-better-auth-minimum-32-chars` | Must be 32+ chars — shorter values crash the auth module |
-| `BETTER_AUTH_URL` | `http://localhost:3000` | Auth base URL |
-| `GITHUB_TOKEN` | Injected by GitHub | Used by gitleaks, auto-merge, dependency review |
+| Variable              | Value in CI                                                     | Purpose                                                  |
+| --------------------- | --------------------------------------------------------------- | -------------------------------------------------------- |
+| `VITE_ENCRYPTION_KEY` | `ci-dummy-key`                                                  | Required by Vite build (client-side crypto)              |
+| `DATABASE_URL`        | `postgresql://app_user:app_password@localhost:5432/kanban_test` | Non-superuser connection (RLS enforced)                  |
+| `ADMIN_DATABASE_URL`  | `postgresql://postgres:postgres@localhost:5432/kanban_test`     | Superuser connection (migrations, RLS setup)             |
+| `BETTER_AUTH_SECRET`  | `ci-secret-for-better-auth-minimum-32-chars`                    | Must be 32+ chars — shorter values crash the auth module |
+| `BETTER_AUTH_URL`     | `http://localhost:3000`                                         | Auth base URL                                            |
+| `GITHUB_TOKEN`        | Injected by GitHub                                              | Used by gitleaks, auto-merge, dependency review          |
 
 ---
 
 ## Concurrency Behaviour
 
 Three caller workflows use `cancel-in-progress: true` grouped by PR number:
+
 - `pr-validation-<PR_NUMBER>`
 - `security-performance-<PR_NUMBER>`
 - `docker-validation-<PR_NUMBER>`

@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Kanban Vibecodé",
   "short_name": "Kanban",
-  "start_url": "/",
+  "start_url": "/app",
   "display": "standalone",
   "background_color": "#586a7a",
   "theme_color": "#586a7a",

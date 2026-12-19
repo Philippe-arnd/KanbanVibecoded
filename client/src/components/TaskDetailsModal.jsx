@@ -39,12 +39,14 @@ function SortableSubtask({ subtask, onToggle, onDelete, onUpdateTitle }) {
         {...attributes}
         {...listeners}
         className="flex-shrink-0 text-black/20 hover:text-black/60 transition-colors mt-1 cursor-grab active:cursor-grabbing touch-none"
-        tabIndex={-1}
+        aria-label="Reorder subtask"
       >
         <GripVertical size={16} />
       </button>
       <button
         onClick={() => onToggle(subtask.id)}
+        aria-label={subtask.completed ? 'Mark subtask as not done' : 'Mark subtask as done'}
+        aria-pressed={!!subtask.completed}
         className={`flex-shrink-0 transition-colors mt-1 ${subtask.completed ? 'text-[#88D8B0]' : 'text-black/20 hover:text-black/40'}`}
       >
         {subtask.completed ? (
@@ -67,6 +69,7 @@ function SortableSubtask({ subtask, onToggle, onDelete, onUpdateTitle }) {
           }
         }}
         rows={1}
+        aria-label="Subtask"
         className={`flex-1 bg-transparent outline-none text-sm font-medium resize-none overflow-hidden break-words whitespace-pre-wrap ${subtask.completed ? 'text-black/40 line-through' : 'text-black'}`}
         ref={(el) => {
           if (el) {
@@ -77,7 +80,8 @@ function SortableSubtask({ subtask, onToggle, onDelete, onUpdateTitle }) {
       />
       <button
         onClick={() => onDelete(subtask.id)}
-        className="opacity-0 group-hover:opacity-100 text-black/20 hover:text-red-500 transition-all p-1 mt-0.5"
+        aria-label="Delete subtask"
+        className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-black/20 hover:text-red-500 transition-all p-1 mt-0.5"
       >
         <Trash2 size={16} />
       </button>
@@ -181,6 +185,9 @@ export function TaskDetailsModal({ task, onClose, onUpdate, onDelete }) {
     <div className="fixed inset-0 bg-black/20 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
       <div
         ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Task details"
         className="bg-white w-full max-w-lg rounded-none border-2 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] flex flex-col max-h-[90vh]"
       >
         {/* Header */}
@@ -203,6 +210,8 @@ export function TaskDetailsModal({ task, onClose, onUpdate, onDelete }) {
                 }
               }}
               rows={1}
+              aria-label="Task title"
+              autoFocus
               className="w-full bg-transparent text-xl font-bold text-black placeholder-black/30 outline-none border-b-2 border-transparent focus:border-black transition-colors resize-none overflow-hidden break-words whitespace-pre-wrap"
               placeholder="Task title"
               ref={(el) => {
@@ -223,6 +232,7 @@ export function TaskDetailsModal({ task, onClose, onUpdate, onDelete }) {
                 }}
                 className="text-black/60 hover:text-red-600 transition-colors bg-white/50 hover:bg-white p-1 rounded-sm border-2 border-transparent hover:border-black"
                 title="Clear completed subtasks"
+                aria-label="Clear completed subtasks"
               >
                 <Eraser size={20} />
               </button>
@@ -231,6 +241,8 @@ export function TaskDetailsModal({ task, onClose, onUpdate, onDelete }) {
               onClick={handleDeleteTask}
               className="text-black/60 hover:text-red-600 transition-colors bg-white/50 hover:bg-white p-1 rounded-sm border-2 border-transparent hover:border-black"
               title="Delete task"
+              aria-label="Delete task"
+              data-feature="delete-task"
             >
               <Trash2 size={20} />
             </button>
@@ -276,10 +288,12 @@ export function TaskDetailsModal({ task, onClose, onUpdate, onDelete }) {
               value={newSubtaskTitle}
               onChange={(e) => setNewSubtaskTitle(e.target.value)}
               placeholder="Add a subtask..."
+              aria-label="New subtask"
               className="flex-1 bg-white border-2 border-black p-2 text-sm font-medium outline-none focus:shadow-[2px_2px_0px_0px_#000] transition-none placeholder-black/30"
             />
             <button
               type="submit"
+              aria-label="Add subtask"
               className="bg-black text-white p-2 border-2 border-black hover:bg-black/80 transition-colors shadow-[2px_2px_0px_0px_rgba(0,0,0,0.2)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
             >
               <Plus size={20} />

@@ -6,8 +6,8 @@ import { toNodeHandler } from 'better-auth/node'
 import { auth } from './auth.js'
 import { withRLS, closeDb } from './db/index.js'
 import { tasks } from './db/schema.js'
-import { asc, eq } from 'drizzle-orm'
-import { pickTaskFields, parseTaskId } from './validation.js'
+import { and, asc, eq, inArray } from 'drizzle-orm'
+import { pickTaskFields, parseTaskId, parseIdList, parsePositions } from './validation.js'
 import { lensRequests, lensErrors, lensCapture, uploadSourcemaps } from './openlens.js'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -160,6 +160,53 @@ app.post('/api/tasks', getSession, async (req, res) => {
     console.error('Create task error', e)
     lensCapture(e, req)
     res.status(500).json({ error: 'Failed to create task' })
+  }
+})
+
+// Several positions in one transaction: a column renumbered after its
+// positions got too close (repeated inserts at the top halve them).
+// Declared before /api/tasks/:id, which would take "positions" for an id.
+app.put('/api/tasks/positions', getSession, async (req, res) => {
+  const { moves, error } = parsePositions(req.body)
+  if (error) return res.status(400).json({ error })
+  try {
+    const updated = await withRLS(req.user.id, async (tx) => {
+      let count = 0
+      for (const { id, ...data } of moves) {
+        const rows = await tx
+          .update(tasks)
+          .set(data)
+          .where(eq(tasks.id, id))
+          .returning({ id: tasks.id })
+        count += rows.length
+      }
+      return count
+    })
+    res.json({ updated })
+  } catch (e) {
+    console.error('Update positions error', e)
+    lensCapture(e, req)
+    res.status(500).json({ error: 'Failed to update positions' })
+  }
+})
+
+// Several tasks in one statement ("Clean" on a column, or deletions whose undo
+// delay ran out together). RLS keeps it to the user's own tasks.
+app.delete('/api/tasks', getSession, async (req, res) => {
+  const { ids, error } = parseIdList(req.body)
+  if (error) return res.status(400).json({ error })
+  try {
+    const rows = await withRLS(req.user.id, (tx) =>
+      tx
+        .delete(tasks)
+        .where(and(eq(tasks.userId, req.user.id), inArray(tasks.id, ids)))
+        .returning({ id: tasks.id })
+    )
+    res.json({ deleted: rows.length })
+  } catch (e) {
+    console.error('Delete tasks error', e)
+    lensCapture(e, req)
+    res.status(500).json({ error: 'Failed to delete tasks' })
   }
 })
 

@@ -1,8 +1,7 @@
-// src/RetroAssistant.jsx
 import React, { useState, useEffect, useRef } from 'react'
 import { getRandomDialog } from './AssistantDialogs'
 
-// Le petit "K" en Pixel Art SVG
+// The little pixel-art "K"
 const PixelKIcon = () => (
   <svg
     width="60"
@@ -12,20 +11,20 @@ const PixelKIcon = () => (
     xmlns="http://www.w3.org/2000/svg"
     className="drop-shadow-[4px_4px_0px_rgba(0,0,0,1)]"
   >
-    {/* Corps du K en pixels */}
+    {/* The K's body, in pixels */}
     <path
       d="M4 2H8V10H10V8H12V6H14V4H18V8H16V10H14V12H12V14H14V16H16V18H18V22H14V20H12V18H10V16H8V22H4V2ZM18 6H16V8H18V6Z"
       fill="#89CFF0"
       stroke="black"
       strokeWidth="1"
     />
-    {/* Oeil gauche */}
+    {/* Left eye */}
     <rect x="5" y="5" width="2" height="2" fill="white" />
     <rect x="6" y="6" width="1" height="1" fill="black" />
-    {/* Oeil droit (légèrement plus grand pour l'air goofy) */}
+    {/* Right eye (a bit bigger, for the goofy look) */}
     <rect x="13" y="5" width="3" height="3" fill="white" />
     <rect x="14" y="6" width="1" height="2" fill="black" />
-    {/* Sourcil interrogateur */}
+    {/* Puzzled eyebrow */}
     <rect x="13" y="3" width="3" height="1" fill="black" />
   </svg>
 )
@@ -42,7 +41,7 @@ export default function RetroAssistant({ tasks }) {
     tasksRef.current = tasks
   }, [tasks])
 
-  // Le cerveau de l'assistant
+  // The assistant's brain
   useEffect(() => {
     let hideTimer
     const analyzeAndSpeak = () => {
@@ -66,12 +65,12 @@ export default function RetroAssistant({ tasks }) {
       setMessage(getRandomDialog(category))
       setIsVisible(true)
 
-      // Faire disparaître la bulle après 10 secondes
+      // Hide the bubble after 10 seconds
       clearTimeout(hideTimer)
       hideTimer = setTimeout(() => setIsVisible(false), 10000)
     }
 
-    // Première analyse après 2 secondes, puis toutes les 45 secondes
+    // First look after 2 seconds, then every 45 seconds
     const initialTimer = setTimeout(analyzeAndSpeak, 2000)
     const intervalTimer = setInterval(analyzeAndSpeak, 45000)
 
@@ -83,13 +82,13 @@ export default function RetroAssistant({ tasks }) {
   }, [])
 
   return (
-    // hidden md:flex -> CACHÉ SUR MOBILE, visible sur Desktop
+    // hidden md:flex: hidden on mobile, shown on desktop
     <div className="fixed bottom-8 right-8 hidden md:flex flex-col items-end z-50 pointer-events-none">
-      {/* La bulle de dialogue rétro (style tooltip jaune) */}
+      {/* The retro speech bubble (yellow tooltip style) */}
       {!isReduced && isVisible && message && (
         <div className="mb-4 relative bg-[#FFFFE1] border-2 border-black shadow-[4px_4px_0px_0px_black] p-4 max-w-xs animate-bounce-in origin-bottom-right font-mono text-sm pointer-events-auto">
           {message}
-          {/* Le petit triangle de la bulle */}
+          {/* The bubble's little triangle */}
           <div
             className="absolute bottom-[-10px] right-6 w-0 h-0 
               border-l-[10px] border-l-transparent
@@ -105,7 +104,7 @@ export default function RetroAssistant({ tasks }) {
         </div>
       )}
 
-      {/* Le Personnage */}
+      {/* The character */}
       <div
         onClick={() => setIsReduced((prev) => !prev)}
         className={`pointer-events-auto cursor-pointer transition-transform ${

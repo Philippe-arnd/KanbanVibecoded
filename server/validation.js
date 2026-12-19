@@ -76,3 +76,39 @@ export function parseTaskId(raw) {
   const id = Number(raw)
   return id > 0 ? id : null
 }
+
+const MAX_BATCH = 500
+
+/** `{ ids: [1, 2] }` → `{ ids }` or `{ error }` (DELETE /api/tasks). */
+export function parseIdList(body) {
+  const raw = body?.ids
+  if (!Array.isArray(raw) || raw.length === 0) return { error: 'ids must be a non-empty array' }
+  if (raw.length > MAX_BATCH) return { error: `at most ${MAX_BATCH} ids` }
+  const ids = raw.map((v) => parseTaskId(String(v)))
+  if (ids.includes(null)) return { error: 'Invalid task id' }
+  return { ids: [...new Set(ids)] }
+}
+
+/**
+ * `{ positions: [{ id, position, columnId? }] }` (PUT /api/tasks/positions)
+ * → `{ moves }` or `{ error }`.
+ */
+export function parsePositions(body) {
+  const raw = body?.positions
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return { error: 'positions must be a non-empty array' }
+  }
+  if (raw.length > MAX_BATCH) return { error: `at most ${MAX_BATCH} positions` }
+  const moves = []
+  for (const item of raw) {
+    const id = parseTaskId(String(item?.id))
+    if (id === null) return { error: 'Invalid task id' }
+    const { data, error } = pickTaskFields(
+      { position: item.position, columnId: item.columnId },
+      { required: ['position'] }
+    )
+    if (error) return { error }
+    moves.push({ id, ...data })
+  }
+  return { moves }
+}

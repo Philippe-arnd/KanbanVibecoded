@@ -1,5 +1,3 @@
-// src/AssistantDialogs.js
-
 export const DIALOGS = {
   // When nothing special is happening
   idle: [

@@ -3,13 +3,11 @@ import { useSortable, SortableContext, verticalListSortingStrategy } from '@dnd-
 import { Eraser } from 'lucide-react'
 import { TaskCard, CompletedTaskCard } from './TaskCard'
 
-// --- COLUMN COMPONENT ---
 export const KanbanColumn = React.memo(function KanbanColumn({
   col,
   tasks,
   deleteTask,
   toggleTask,
-  updateTitle,
   clearCompleted,
   openTaskModal,
 }) {
@@ -36,6 +34,7 @@ export const KanbanColumn = React.memo(function KanbanColumn({
           <button
             onClick={() => clearCompleted(col.id)}
             data-feature="clear-completed"
+            aria-label="Clear completed tasks"
             className="text-xs flex items-center gap-1 bg-white hover:bg-red-100 text-black px-2 py-1 rounded-sm border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-none"
           >
             <Eraser size={14} /> Clean
@@ -51,9 +50,7 @@ export const KanbanColumn = React.memo(function KanbanColumn({
             <TaskCard
               key={task.id}
               task={task}
-              deleteTask={deleteTask}
               toggleTask={toggleTask}
-              updateTitle={updateTitle}
               openTaskModal={openTaskModal}
             />
           ))}
