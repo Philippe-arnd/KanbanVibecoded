@@ -202,7 +202,7 @@ app.put('/api/tasks/positions', getSession, async (req, res) => {
         const rows = await tx
           .update(tasks)
           .set(data)
-          .where(eq(tasks.id, id))
+          .where(and(eq(tasks.userId, req.user.id), eq(tasks.id, id)))
           .returning({ id: tasks.id })
         count += rows.length
       }
@@ -243,11 +243,11 @@ app.put('/api/tasks/:id', getSession, taskId, async (req, res) => {
   if (Object.keys(data).length === 0) return res.status(400).json({ error: 'Nothing to update' })
   try {
     const result = await withRLS(req.user.id, (tx) =>
-      // RLS restricts this update to tasks owned by req.user.id
+      // Owner filter and RLS: two independent guards on the user's own tasks
       tx
         .update(tasks)
         .set(encryptTaskFields(data, req.user.id))
-        .where(eq(tasks.id, req.taskId))
+        .where(and(eq(tasks.userId, req.user.id), eq(tasks.id, req.taskId)))
         .returning()
     )
 
@@ -265,8 +265,11 @@ app.put('/api/tasks/:id', getSession, taskId, async (req, res) => {
 app.delete('/api/tasks/:id', getSession, taskId, async (req, res) => {
   try {
     const result = await withRLS(req.user.id, (tx) =>
-      // RLS restricts this delete to tasks owned by req.user.id
-      tx.delete(tasks).where(eq(tasks.id, req.taskId)).returning({ id: tasks.id })
+      // Owner filter and RLS: two independent guards on the user's own tasks
+      tx
+        .delete(tasks)
+        .where(and(eq(tasks.userId, req.user.id), eq(tasks.id, req.taskId)))
+        .returning({ id: tasks.id })
     )
 
     if (!result.length) {

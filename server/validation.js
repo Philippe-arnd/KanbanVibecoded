@@ -1,12 +1,11 @@
-// Input checks for the tasks API. The client encrypts titles, so the server
-// cannot judge their content: it only bounds their type and size, and accepts
-// no column it does not own (id, user_id, created_at stay server-side).
+// Input checks for the tasks API. Titles arrive in clear and are encrypted
+// after these checks (server/crypto.js): only their type and size are bounded,
+// and no column the server owns (id, user_id, created_at) is accepted.
 
 export const COLUMN_IDS = ['today', 'tomorrow', 'week', 'month', 'later']
 export const TASK_TYPES = ['pro', 'perso']
 
-// An AES ciphertext of a long title is ~1.4x the plain text plus a header:
-// 4000 characters leaves room for ~2500 characters of text.
+// Plain-text limits (the stored ciphertext is ~1.4x longer, in a text column).
 const MAX_TITLE = 4000
 const MAX_SUBTASKS = 200
 const MAX_SUBTASK_ID = 64
