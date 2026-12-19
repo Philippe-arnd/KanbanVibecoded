@@ -30,7 +30,11 @@ describe('server/crypto.js', () => {
 
   it('rejects a tampered value', () => {
     const a = c.encryptText('secret', 'u1')
-    const tampered = a.slice(0, -2) + (a.endsWith('A') ? 'BB' : 'AA')
+    // Flip a ciphertext byte. (Editing the last base64 characters is not enough:
+    // the final one carries padding bits, so the decoded bytes can stay the same.)
+    const bytes = Buffer.from(a.slice(3), 'base64url')
+    bytes[bytes.length - 1] ^= 0xff
+    const tampered = 'v1:' + bytes.toString('base64url')
     expect(() => c.decryptText(tampered, 'u1')).toThrow()
   })
 

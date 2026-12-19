@@ -23,8 +23,10 @@ FROM node:26-alpine
 WORKDIR /app
 # Express and better-auth production mode (auth rate limiting, no stack traces)
 ENV NODE_ENV=production
-# Upgrade base packages (fixes CVE-2026-22184, CVE-2026-27171 in zlib) then install wget for healthcheck
-RUN apk upgrade --no-cache && apk add --no-cache wget
+# Upgrade base packages (Alpine fixes published after the base image). The
+# health checks use BusyBox's built-in wget: GNU wget (apk add wget) carried
+# unfixed CVEs (CVE-2026-58469..58472) for nothing.
+RUN apk upgrade --no-cache
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
@@ -41,7 +43,7 @@ RUN chown -R appuser:appgroup /app
 USER appuser
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/api/health || exit 1
+  CMD wget -q --spider http://127.0.0.1:3000/api/health || exit 1
 # Versioned migrations (server/drizzle) → RLS policies → re-encrypt old task
 # values (server/crypto.js, no-op once done) → seed user → server.
 # Boot scripts run with OpenLens off (short-lived, nothing to report).
