@@ -9,7 +9,15 @@ import { tasks } from './db/schema.js'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { encryptTaskFields, decryptTask } from './crypto.js'
 import { pickTaskFields, parseTaskId, parseIdList, parsePositions } from './validation.js'
-import { DRAIN_MS, isDraining, startDraining } from './lifecycle.js'
+import {
+  DRAIN_MS,
+  FLUSH_MS,
+  INFLIGHT_WAIT_MS,
+  isDraining,
+  startDraining,
+  trackInflight,
+  waitForIdle,
+} from './lifecycle.js'
 import {
   lensRequests,
   lensErrors,
@@ -28,6 +36,7 @@ app.set('trust proxy', 1)
 app.disable('x-powered-by')
 // While draining (SIGTERM), close each connection after its response so no
 // idle keep-alive socket from Traefik is cut under a request at close time.
+app.use(trackInflight)
 app.use((req, res, next) => {
   if (isDraining()) res.set('Connection', 'close')
   next()
@@ -339,24 +348,33 @@ if (process.env.NODE_ENV !== 'test') {
     void uploadSourcemaps(path.join(__dirname, '../sourcemaps'))
   })
 
+  // Node's default keep-alive (5 s) is shorter than Traefik's idle timeout (90 s):
+  // Traefik would reuse a socket Node just closed and answer 502.
+  server.keepAliveTimeout = 95_000
+  server.headersTimeout = 96_000
+
   // Graceful shutdown: Coolify sends SIGTERM on each redeploy. Keep serving
-  // while Traefik still routes here (server/lifecycle.js), then finish the
-  // requests in flight and close the database pools before exiting. Ctrl-C
-  // (SIGINT, local dev) skips the drain.
+  // while Traefik still routes here (server/lifecycle.js), wait for the requests
+  // in flight, flush OpenLens and exit. The listener stays open until the
+  // process exits: closing it earlier refuses requests Traefik still sends.
+  // Ctrl-C (SIGINT, local dev) skips the drain; a second signal exits at once.
   let stopping = false
   const shutdown = (signal) => {
-    if (stopping) return
+    if (stopping) {
+      console.log(`${signal} received again, exiting now`)
+      process.exit(1)
+    }
     stopping = true
     const drain = signal === 'SIGTERM' ? DRAIN_MS : 0
     console.log(`${signal} received, draining ${drain} ms then shutting down`)
     startDraining()
-    setTimeout(() => {
-      server.close(() => {
-        // OpenLens's last stats window, then the pools
-        Promise.allSettled([lensShutdown(), closeDb()]).finally(() => process.exit(0))
-      })
+    setTimeout(async () => {
       server.closeIdleConnections?.()
-      setTimeout(() => process.exit(0), 8000).unref()
+      await waitForIdle(INFLIGHT_WAIT_MS)
+      // OpenLens's last stats window and the pools, bounded
+      const timeout = new Promise((resolve) => setTimeout(resolve, FLUSH_MS).unref())
+      await Promise.race([Promise.allSettled([lensShutdown(), closeDb()]), timeout])
+      process.exit(0)
     }, drain)
   }
   process.on('SIGTERM', shutdown)
