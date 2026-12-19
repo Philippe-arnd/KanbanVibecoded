@@ -238,6 +238,85 @@ describe('Tasks CRUD API', () => {
     })
   })
 
+  describe('DELETE /api/tasks (batch)', () => {
+    it('deletes the listed tasks of the user in one statement', async () => {
+      const tx = makeChainableMockTx([{ id: 1 }, { id: 2 }])
+      withRLS.mockImplementation(async (userId, callback) => callback(tx))
+
+      const res = await request(app)
+        .delete('/api/tasks')
+        .send({ ids: [1, 2, 2] })
+
+      expect(res.status).toBe(200)
+      expect(res.body).toEqual({ deleted: 2 })
+      expect(tx.delete).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([[{}], [{ ids: [] }], [{ ids: ['x'] }], [{ ids: Array(501).fill(1) }]])(
+      'rejects %j with 400',
+      async (body) => {
+        const res = await request(app).delete('/api/tasks').send(body)
+
+        expect(res.status).toBe(400)
+        expect(withRLS).not.toHaveBeenCalled()
+      }
+    )
+
+    it('returns 500 when the database fails', async () => {
+      withRLS.mockRejectedValue(new Error('DB error'))
+
+      const res = await request(app)
+        .delete('/api/tasks')
+        .send({ ids: [1] })
+
+      expect(res.status).toBe(500)
+    })
+  })
+
+  describe('PUT /api/tasks/positions', () => {
+    it('updates every position in one transaction', async () => {
+      const tx = makeChainableMockTx([{ id: 1 }])
+      withRLS.mockImplementation(async (userId, callback) => callback(tx))
+
+      const res = await request(app)
+        .put('/api/tasks/positions')
+        .send({
+          positions: [
+            { id: 1, position: 1000, columnId: 'week' },
+            { id: 2, position: 2000 },
+          ],
+        })
+
+      expect(res.status).toBe(200)
+      expect(res.body).toEqual({ updated: 2 })
+      expect(withRLS).toHaveBeenCalledTimes(1)
+      expect(tx.set).toHaveBeenNthCalledWith(1, { position: 1000, columnId: 'week' })
+      expect(tx.set).toHaveBeenNthCalledWith(2, { position: 2000 })
+    })
+
+    it.each([
+      [{ positions: [] }],
+      [{ positions: [{ id: 'x', position: 1 }] }],
+      [{ positions: [{ id: 1 }] }],
+      [{ positions: [{ id: 1, position: 1, columnId: 'nope' }] }],
+    ])('rejects %j with 400', async (body) => {
+      const res = await request(app).put('/api/tasks/positions').send(body)
+
+      expect(res.status).toBe(400)
+      expect(withRLS).not.toHaveBeenCalled()
+    })
+
+    it('returns 500 when the database fails', async () => {
+      withRLS.mockRejectedValue(new Error('DB error'))
+
+      const res = await request(app)
+        .put('/api/tasks/positions')
+        .send({ positions: [{ id: 1, position: 1 }] })
+
+      expect(res.status).toBe(500)
+    })
+  })
+
   describe('DELETE /api/tasks/:id', () => {
     it('deletes a task and returns success', async () => {
       withRLS.mockImplementation(async (userId, callback) => {

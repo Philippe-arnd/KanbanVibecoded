@@ -22,10 +22,12 @@ npm run db:push      # Apply schema changes via Drizzle (use this, not migration
 npm test                                          # Run all Vitest tests
 npm run test:coverage                             # Run tests with coverage report
 npx vitest run server/tests/api.test.js           # Run a single test file
+npx vitest run --project client                   # Client tests only (jsdom; root vitest.config.js)
 node --test server/tests/test-rls.js              # Run RLS tests (node:test, NOT vitest)
 ```
 
 **Local Docker dev** (recommended for full-stack testing):
+
 ```bash
 docker-compose up -d --build
 # Use http://localhost:3000 (not 5173) when testing via Docker
@@ -58,22 +60,25 @@ Tasks are encrypted client-side using `VITE_ENCRYPTION_KEY` (`client/src/utils/c
 
 ### Frontend State
 
-- `client/src/hooks/useTasks.js` — All task CRUD, drag-drop reordering, and API calls. Callbacks are stable (`useCallback` + a ref to the latest tasks) so the memoized columns and cards do not re-render; a failed write reloads the board from the server; details-modal edits are debounced (600 ms) and flushed on close and `pagehide`.
+- `client/src/hooks/useTasks.js` — All task CRUD, drag-drop reordering, and API calls. Callbacks are stable (`useCallback` + a ref to the latest tasks) so the memoized columns and cards do not re-render. A failed write calls `onError` (a toast) and reloads the board from the server. Details-modal edits are debounced (600 ms) and flushed on close and `pagehide`. Deletions (one task, or "Clean") are sent after a 5 s undo delay as one `DELETE /api/tasks`; the toast's Undo cancels them. Tested in `useTasks.test.jsx`.
+- `client/src/utils/positions.js` — Where a dropped task goes (midpoint of its neighbours); renumbers the column (`PUT /api/tasks/positions`) when positions get too close. Pure, tested in `positions.test.js`.
 - `client/src/hooks/useAuth.js` — Auth state
-- `client/src/KanbanApp.jsx` — Main UI with @dnd-kit drag-drop logic
+- `client/src/KanbanApp.jsx` — The board page: wires the hooks, columns and drag-drop. UI pieces live in `client/src/components/` (`BoardHeader`, `SettingsMenu`, `KanbanColumn`, `TaskCard`, `TaskDetailsModal`, `Toaster` + `toast-context`, `RetroAssistant`).
+- `client/public/sw.js` — Service worker (production builds only): offline app shell, cache-first `/assets/*`, never touches `/api/*`. Bump its `VERSION` to drop the caches.
+- Icon-only buttons carry a static `aria-label` (also what OpenLens reports for clicks): never put user data in it.
 - Columns are time-based: Today, Tomorrow, This Week, This Month, Later
 
 ## Key Environment Variables
 
-| Variable | Purpose |
-|---|---|
-| `DATABASE_URL` | Standard user DB connection (RLS enforced) |
-| `ADMIN_DATABASE_URL` | Admin DB connection (migrations, RLS setup) |
-| `BETTER_AUTH_SECRET` | Auth secret |
-| `BETTER_AUTH_URL` | App URL (affects cookie domain) |
-| `VITE_ENCRYPTION_KEY` | Client-side task encryption key |
-| `SMTP_*` | Email delivery (Nodemailer) |
-| `TEST_USER_EMAIL` / `TEST_USER_PWD` | Seed user for Docker startup |
+| Variable                            | Purpose                                     |
+| ----------------------------------- | ------------------------------------------- |
+| `DATABASE_URL`                      | Standard user DB connection (RLS enforced)  |
+| `ADMIN_DATABASE_URL`                | Admin DB connection (migrations, RLS setup) |
+| `BETTER_AUTH_SECRET`                | Auth secret                                 |
+| `BETTER_AUTH_URL`                   | App URL (affects cookie domain)             |
+| `VITE_ENCRYPTION_KEY`               | Client-side task encryption key             |
+| `SMTP_*`                            | Email delivery (Nodemailer)                 |
+| `TEST_USER_EMAIL` / `TEST_USER_PWD` | Seed user for Docker startup                |
 
 ## Deployment (Coolify)
 
@@ -103,6 +108,7 @@ Tasks are encrypted client-side using `VITE_ENCRYPTION_KEY` (`client/src/utils/c
 7 GitHub Actions workflows are active on `main`. See `.github/workflows/workflow.md` for full architecture docs.
 
 **Workflows:** `ci.yml` and `release.yml` run inline; the other 5 are thin callers delegating to [`Philippe-arnd/reusable-workflow-vibecoded`](https://github.com/Philippe-arnd/reusable-workflow-vibecoded):
+
 - `ci.yml` — Inline build check on every push to main/dev
 - `pr-validation.yml` — Calls `reusable-pr-validation.yml` (lint/build + Vitest + RLS tests + coverage report)
 - `security-performance.yml` — Calls `reusable-security-performance.yml` (Gitleaks, Semgrep, bundle size)
@@ -112,6 +118,7 @@ Tasks are encrypted client-side using `VITE_ENCRYPTION_KEY` (`client/src/utils/c
 - `release.yml` — Inline manual release: generates tag `YYYY.MM.DD` (or `YYYY.MM.DD-X`), changelog, and GitHub release
 
 **Key gotchas:**
+
 - `BETTER_AUTH_SECRET` must be ≥32 chars — shorter values crash the auth module at import time
 - `test-rls.js` uses `node:test` — run with `node --test`, never vitest
 - Gitleaks uses RE2: no negative lookaheads (`(?!...)`) — use path allowlists instead

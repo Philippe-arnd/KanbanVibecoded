@@ -40,14 +40,14 @@
 
 ## 🛠️ Stack
 
-| Layer | Technology |
-|---|---|
-| 🖥️ Frontend | React 19 + Vite, Tailwind CSS 4, @dnd-kit |
-| ⚙️ Backend | Node.js + Express 5 |
-| 🗄️ Database | PostgreSQL + Drizzle ORM + RLS |
-| 🔐 Auth | Better Auth + Nodemailer (SMTP) |
-| 🐳 Deployment | Docker Compose on Coolify (self-hosted) |
-| 🔄 CI/CD | GitHub Actions (7 workflows) |
+| Layer         | Technology                                |
+| ------------- | ----------------------------------------- |
+| 🖥️ Frontend   | React 19 + Vite, Tailwind CSS 4, @dnd-kit |
+| ⚙️ Backend    | Node.js + Express 5                       |
+| 🗄️ Database   | PostgreSQL + Drizzle ORM + RLS            |
+| 🔐 Auth       | Better Auth + Nodemailer (SMTP)           |
+| 🐳 Deployment | Docker Compose on Coolify (self-hosted)   |
+| 🔄 CI/CD      | GitHub Actions (7 workflows)              |
 
 ---
 
@@ -96,15 +96,15 @@ node --test server/tests/test-rls.js  # RLS isolation tests (node:test runner)
 
 7 GitHub Actions workflows active on `main`:
 
-| Workflow | Trigger | Purpose |
-|---|---|---|
-| CI | Push to main/dev | Build check |
-| PR Validation | PR → main | Lint, Vitest, RLS tests, coverage report |
-| Security & Performance | PR → main | Secret scan, SAST, bundle size |
-| Dependency Review | PR → main | CVE and license compliance |
-| Docker Validation | PR → main (Docker files) or release tag | Docker build + Trivy CVE scan + SBOM + health check |
-| Auto Merge | All checks green | Squash merge |
-| Release | Manual dispatch | Tag `YYYY.MM.DD` + changelog + GitHub release |
+| Workflow               | Trigger                                 | Purpose                                             |
+| ---------------------- | --------------------------------------- | --------------------------------------------------- |
+| CI                     | Push to main/dev                        | Build check                                         |
+| PR Validation          | PR → main                               | Lint, Vitest, RLS tests, coverage report            |
+| Security & Performance | PR → main                               | Secret scan, SAST, bundle size                      |
+| Dependency Review      | PR → main                               | CVE and license compliance                          |
+| Docker Validation      | PR → main (Docker files) or release tag | Docker build + Trivy CVE scan + SBOM + health check |
+| Auto Merge             | All checks green                        | Squash merge                                        |
+| Release                | Manual dispatch                         | Tag `YYYY.MM.DD` + changelog + GitHub release       |
 
 ---
 

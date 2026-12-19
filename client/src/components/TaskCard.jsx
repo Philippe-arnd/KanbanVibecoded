@@ -2,9 +2,8 @@ import React from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Circle, Trash2, CheckCircle2, ListTodo } from 'lucide-react'
-import { lensTrack } from './openlens.js'
+import { lensTrack } from '../openlens.js'
 
-// --- COMPOSANT CARTE ---
 export const TaskCard = React.memo(function TaskCard({
   task,
   toggleTask,
@@ -54,20 +53,22 @@ export const TaskCard = React.memo(function TaskCard({
             lensTrack('task_completed')
           }}
           data-feature="complete-task"
+          aria-label="Complete task"
           className="text-black/60 hover:text-black transition-colors flex-shrink-0"
         >
           <Circle size={20} />
         </button>
         <div className="flex-1 min-h-[24px]">
           <div className="flex justify-between items-center gap-2">
-            <span
+            <button
+              type="button"
               onClick={() => openTaskModal(task)}
               data-feature="task-details"
-              className="text-sm text-black font-medium break-words block cursor-pointer hover:text-indigo-600 transition-colors"
+              className="text-left text-sm text-black font-medium break-words block cursor-pointer hover:text-indigo-600 transition-colors"
               title="Click to view details"
             >
               {task.title}
-            </span>
+            </button>
             {subtasksCount > 0 && (
               <div
                 onClick={() => openTaskModal(task)}
@@ -92,7 +93,6 @@ export const TaskCard = React.memo(function TaskCard({
   )
 })
 
-// --- COMPOSANT TÂCHE TERMINÉE ---
 export const CompletedTaskCard = React.memo(function CompletedTaskCard({
   task,
   deleteTask,
@@ -106,6 +106,7 @@ export const CompletedTaskCard = React.memo(function CompletedTaskCard({
           lensTrack('task_reopened')
         }}
         data-feature="reopen-task"
+        aria-label="Reopen task"
         className="text-green-600 hover:text-black transition-colors flex-shrink-0"
       >
         <CheckCircle2 size={20} />
@@ -118,6 +119,7 @@ export const CompletedTaskCard = React.memo(function CompletedTaskCard({
       <button
         onClick={() => deleteTask(task.id)}
         data-feature="delete-task"
+        aria-label="Delete task"
         className="text-black/30 hover:text-red-500"
       >
         <Trash2 size={16} />

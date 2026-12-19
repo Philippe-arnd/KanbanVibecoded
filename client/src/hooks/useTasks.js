@@ -1,12 +1,14 @@
 import { useState, useEffect, useLayoutEffect, useTransition, useCallback, useRef } from 'react'
-import { arrayMove } from '@dnd-kit/sortable'
 import { encrypt, decrypt } from '../utils/crypto'
+import { computeMove } from '../utils/positions'
 import { lensTrack } from '../openlens.js'
 
 const API_URL = '/api'
 // Edits in the details modal are saved this long after the last keystroke,
 // not once per keystroke.
-const SAVE_DELAY_MS = 600
+export const SAVE_DELAY_MS = 600
+// A deletion is sent this long after the click, so it can be undone.
+export const UNDO_DELAY_MS = 5000
 
 const decryptTask = (task) => ({
   ...task,
@@ -31,7 +33,12 @@ async function api(path, { method = 'GET', body, keepalive } = {}) {
   return res.json()
 }
 
-export function useTasks(session) {
+/**
+ * All task state and API calls of the board.
+ * `onError(message)` is called when a write fails (the board is then reloaded
+ * from the server) or the tasks cannot be loaded.
+ */
+export function useTasks(session, { onError } = {}) {
   const userId = session?.user?.id
   const [tasks, setTasks] = useState([])
   const [loading, startTransition] = useTransition()
@@ -41,17 +48,26 @@ export function useTasks(session) {
   useLayoutEffect(() => {
     tasksRef.current = tasks
   }, [tasks])
+  const onErrorRef = useRef(onError)
+  useLayoutEffect(() => {
+    onErrorRef.current = onError
+  }, [onError])
   // Debounced saves: task id -> { timer, body }
   const pendingSaves = useRef(new Map())
+  // Deletions waiting for their undo delay: token -> { ids, event, timer }
+  const pendingDeletes = useRef(new Map())
 
   const fetchTasks = useCallback(async () => {
     try {
       const data = await api('/tasks')
-      setTasks((data || []).map(decryptTask))
+      // Tasks whose deletion is still undoable stay hidden.
+      const hidden = new Set([...pendingDeletes.current.values()].flatMap((d) => d.ids))
+      setTasks((data || []).filter((t) => !hidden.has(t.id)).map(decryptTask))
       // OpenLens: the board's success event (openlens.features.yaml, `board`)
       lensTrack('board_loaded')
     } catch (error) {
       console.error('Error loading tasks:', error.message)
+      onErrorRef.current?.("Couldn't load your tasks. Check your connection.")
     }
   }, [])
 
@@ -59,6 +75,7 @@ export function useTasks(session) {
   const resync = useCallback(
     (label) => (error) => {
       console.error(`Error ${label}:`, error)
+      onErrorRef.current?.(`Couldn't save (${label}). The board was reloaded.`)
       fetchTasks()
     },
     [fetchTasks]
@@ -77,8 +94,21 @@ export function useTasks(session) {
       clearTimeout(pending.timer)
       pendingSaves.current.delete(id)
       api(`/tasks/${id}`, { method: 'PUT', body: pending.body, keepalive }).catch(
-        resync('saving task')
+        resync('editing task')
       )
+    },
+    [resync]
+  )
+
+  const commitDelete = useCallback(
+    (token, { keepalive = false } = {}) => {
+      const pending = pendingDeletes.current.get(token)
+      if (!pending) return
+      clearTimeout(pending.timer)
+      pendingDeletes.current.delete(token)
+      api('/tasks', { method: 'DELETE', body: { ids: pending.ids }, keepalive })
+        .then(() => lensTrack(pending.event))
+        .catch(resync('deleting'))
     },
     [resync]
   )
@@ -86,16 +116,21 @@ export function useTasks(session) {
   // Leaving the page or the board: send what is still waiting.
   useEffect(() => {
     const saves = pendingSaves.current
-    const flushAll = () => [...saves.keys()].forEach((id) => flushSave(id, { keepalive: true }))
+    const deletes = pendingDeletes.current
+    const flushAll = () => {
+      ;[...saves.keys()].forEach((id) => flushSave(id, { keepalive: true }))
+      ;[...deletes.keys()].forEach((token) => commitDelete(token, { keepalive: true }))
+    }
     window.addEventListener('pagehide', flushAll)
     return () => {
       window.removeEventListener('pagehide', flushAll)
       flushAll()
     }
-  }, [flushSave])
+  }, [flushSave, commitDelete])
 
   const scheduleSave = useCallback(
     (id, body) => {
+      if (typeof id !== 'number') return
       const saves = pendingSaves.current
       const previous = saves.get(id)
       if (previous) clearTimeout(previous.timer)
@@ -107,6 +142,8 @@ export function useTasks(session) {
 
   const updateRemote = useCallback(
     (id, body, label) => {
+      // A task still being created has no server id yet: nothing to update.
+      if (typeof id !== 'number') return Promise.resolve()
       // A debounced edit of the same task goes first, so it cannot overwrite this one.
       flushSave(id)
       return api(`/tasks/${id}`, { method: 'PUT', body }).catch(resync(label))
@@ -145,33 +182,70 @@ export function useTasks(session) {
       } catch (error) {
         console.error('Error adding task:', error)
         setTasks((prev) => prev.filter((t) => t.id !== tempId))
+        onErrorRef.current?.("Couldn't add the task.")
       }
     },
     [userId]
   )
 
-  const deleteTask = useCallback(
-    async (id) => {
-      const pending = pendingSaves.current.get(id)
-      if (pending) {
-        clearTimeout(pending.timer)
-        pendingSaves.current.delete(id)
+  /**
+   * Removes tasks from the board now and from the server after UNDO_DELAY_MS.
+   * Returns `undo()`, which puts them back if the delay has not run out.
+   * `event` is the OpenLens event sent once the deletion is done.
+   */
+  const deleteTasks = useCallback(
+    (ids, event) => {
+      const removed = tasksRef.current.filter((t) => ids.includes(t.id))
+      if (removed.length === 0) return () => {}
+      const removedIds = removed.map((t) => t.id)
+      // Pending edits of these tasks have nothing left to save.
+      removedIds.forEach((id) => {
+        const save = pendingSaves.current.get(id)
+        if (save) {
+          clearTimeout(save.timer)
+          pendingSaves.current.delete(id)
+        }
+      })
+      // Tasks still being created (temporary id) have nothing to delete server-side.
+      const serverIds = removedIds.filter((id) => typeof id === 'number')
+      setTasks((prev) => prev.filter((t) => !removedIds.includes(t.id)))
+
+      const token = Symbol('delete')
+      if (serverIds.length > 0) {
+        pendingDeletes.current.set(token, {
+          ids: serverIds,
+          event,
+          timer: setTimeout(() => commitDelete(token), UNDO_DELAY_MS),
+        })
       }
-      setTasks((prev) => prev.filter((t) => t.id !== id))
-      await api(`/tasks/${id}`, { method: 'DELETE' }).catch(resync('deleting task'))
+
+      return () => {
+        const pending = pendingDeletes.current.get(token)
+        if (!pending) return
+        clearTimeout(pending.timer)
+        pendingDeletes.current.delete(token)
+        setTasks((prev) => {
+          const present = new Set(prev.map((t) => t.id))
+          return [...prev, ...removed.filter((t) => !present.has(t.id))].sort(
+            (a, b) => a.position - b.position
+          )
+        })
+        lensTrack('task_delete_undone')
+      }
     },
-    [resync]
+    [commitDelete]
   )
 
-  const deleteSubtask = useCallback(
-    async (taskId, subtaskId) => {
-      const task = tasksRef.current.find((t) => t.id === taskId)
-      if (!task) return
-      const subtasks = (task.subtasks || []).filter((st) => st.id !== subtaskId)
-      setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, subtasks } : t)))
-      await updateRemote(taskId, { subtasks: encryptSubtasks(subtasks) }, 'deleting subtask')
+  const deleteTask = useCallback((id) => deleteTasks([id], 'task_deleted'), [deleteTasks])
+
+  const clearCompletedTasks = useCallback(
+    (columnId, mode) => {
+      const ids = tasksRef.current
+        .filter((t) => (t.type || 'pro') === mode && t.columnId === columnId && t.completed)
+        .map((t) => t.id)
+      return deleteTasks(ids, 'completed_cleared')
     },
-    [updateRemote]
+    [deleteTasks]
   )
 
   const toggleTask = useCallback(
@@ -180,96 +254,55 @@ export function useTasks(session) {
       if (!task) return
       const completed = !task.completed
       setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, completed } : t)))
-      await updateRemote(id, { completed }, 'toggling task')
-    },
-    [updateRemote]
-  )
-
-  const updateTaskTitle = useCallback(
-    async (id, title) => {
-      setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, title } : t)))
-      await updateRemote(id, { title: encrypt(title) }, 'updating title')
+      await updateRemote(id, { completed }, 'completing task')
     },
     [updateRemote]
   )
 
   // From the details modal, on every keystroke: the board updates at once,
-  // the server after SAVE_DELAY_MS of quiet.
+  // the server after SAVE_DELAY_MS of quiet. Only the title and subtasks are
+  // taken from the modal: its copy of the other fields may be stale (the task
+  // can be completed or moved while the modal is open).
   const updateTask = useCallback(
-    (updatedTask) => {
-      setTasks((prev) => prev.map((t) => (t.id === updatedTask.id ? updatedTask : t)))
-      scheduleSave(updatedTask.id, {
-        title: encrypt(updatedTask.title),
-        subtasks: encryptSubtasks(updatedTask.subtasks),
-      })
+    ({ id, title, subtasks }) => {
+      setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, title, subtasks } : t)))
+      scheduleSave(id, { title: encrypt(title), subtasks: encryptSubtasks(subtasks) })
     },
     [scheduleSave]
   )
 
-  const clearCompletedTasks = useCallback(
-    async (columnId, mode) => {
-      const ids = tasksRef.current
-        .filter((t) => (t.type || 'pro') === mode && t.columnId === columnId && t.completed)
-        .map((t) => t.id)
-      if (ids.length === 0) return
-      const toDelete = new Set(ids)
-      setTasks((prev) => prev.filter((t) => !toDelete.has(t.id)))
-      await Promise.all(ids.map((id) => api(`/tasks/${id}`, { method: 'DELETE' }))).catch(
-        resync('clearing completed tasks')
-      )
-    },
-    [resync]
-  )
-
   const moveTask = useCallback(
     (active, over) => {
-      const current = tasksRef.current
-      const activeId = active.id
-      const overId = over.id
-
-      const oldIndex = current.findIndex((t) => t.id === activeId)
-      const newIndex = current.findIndex((t) => t.id === overId)
-      const isOverAColumn = over.data.current?.type === 'Column'
-
-      if (oldIndex === -1 || (!isOverAColumn && newIndex === -1)) return
-
-      // 1. The new column, and the reorder for the optimistic UI
-      const newColumnId = isOverAColumn ? overId : current[newIndex].columnId
-      const reordered = arrayMove(current, oldIndex, newIndex)
-
-      // 2. The new position: between its new neighbours in that column
-      const inColumn = reordered.filter((t) => t.columnId === newColumnId || t.id === activeId)
-      const at = inColumn.findIndex((t) => t.id === activeId)
-      const prevTask = inColumn[at - 1]
-      const nextTask = inColumn[at + 1]
-
-      let position
-      if (inColumn.length === 1) position = Date.now()
-      else if (at === 0) position = nextTask.position / 2
-      else if (at === inColumn.length - 1) position = prevTask.position + 1000
-      else position = (prevTask.position + nextTask.position) / 2
-
-      // 3. Optimistic update, then persist (a failure reloads the board)
-      setTasks(
-        reordered.map((t) => (t.id === activeId ? { ...t, columnId: newColumnId, position } : t))
+      const move = computeMove(
+        tasksRef.current,
+        active.id,
+        over.id,
+        over.data.current?.type === 'Column'
       )
-      updateRemote(activeId, { columnId: newColumnId, position }, 'moving task')
+      if (!move) return
+      setTasks(move.tasks)
+      if (move.changes.length === 1) {
+        const [{ id, columnId, position }] = move.changes
+        updateRemote(id, { columnId, position }, 'moving task')
+      } else {
+        // The column was renumbered: every position in one request.
+        const positions = move.changes.filter((c) => typeof c.id === 'number')
+        positions.forEach((c) => flushSave(c.id))
+        api('/tasks/positions', { method: 'PUT', body: { positions } }).catch(resync('moving task'))
+      }
     },
-    [updateRemote]
+    [updateRemote, flushSave, resync]
   )
 
   return {
     tasks: userId ? tasks : [],
-    setTasks,
     loading,
     addTask,
-    deleteSubtask,
     deleteTask,
+    clearCompletedTasks,
     toggleTask,
-    updateTaskTitle,
     updateTask,
     flushTask: flushSave,
-    clearCompletedTasks,
     moveTask,
   }
 }

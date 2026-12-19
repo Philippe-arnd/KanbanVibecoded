@@ -9,27 +9,41 @@ churn_after_days: 14
 # Kanban has no user roles: every account is a plain user.
 roles:
   - key: user
-    match: ["user"]
+    match: ['user']
 features:
   - key: landing
     name: Landing page and sign-in
     purpose: Turns a visitor into a signed-in user.
     area: Access
     entry:
-      routes: ["/", "/login", "/reset-password"]
+      routes: ['/', '/login', '/reset-password']
     success: $identify
-    server: ["GET /api/auth/*"]
-    paths: ["client/src/Landing.jsx", "client/src/Login.jsx", "client/src/ResetPassword.jsx", "client/src/Auth.jsx", "client/src/hooks/useAuth.js", "server/auth.js"]
+    server: ['GET /api/auth/*']
+    paths:
+      [
+        'client/src/Landing.jsx',
+        'client/src/Login.jsx',
+        'client/src/ResetPassword.jsx',
+        'client/src/Auth.jsx',
+        'client/src/hooks/useAuth.js',
+        'server/auth.js',
+      ]
   - key: board
     name: Open the board
     purpose: The hub where every task feature lives; success means the tasks loaded and decrypted.
     area: Board
     entry:
-      routes: ["/app"]
+      routes: ['/app']
     success: board_loaded
     requires: [landing]
-    server: ["GET /api/tasks"]
-    paths: ["client/src/KanbanApp.jsx", "client/src/KanbanColumn.jsx", "client/src/hooks/useTasks.js", "client/src/utils/crypto.js"]
+    server: ['GET /api/tasks']
+    paths:
+      [
+        'client/src/KanbanApp.jsx',
+        'client/src/components/KanbanColumn.jsx',
+        'client/src/hooks/useTasks.js',
+        'client/src/utils/crypto.js',
+      ]
   - key: add-task
     name: Add a task
     area: Tasks
@@ -37,7 +51,7 @@ features:
       selectors: ['[data-feature="add-task"]']
     success: task_created
     requires: [board]
-    server: ["POST /api/tasks"]
+    server: ['POST /api/tasks']
   - key: complete-task
     name: Complete a task
     area: Tasks
@@ -45,8 +59,8 @@ features:
       selectors: ['[data-feature="complete-task"]']
     success: task_completed
     requires: [add-task]
-    server: ["PUT /api/tasks/:id"]
-    paths: ["client/src/TaskCard.jsx"]
+    server: ['PUT /api/tasks/:id']
+    paths: ['client/src/components/TaskCard.jsx']
   - key: move-task
     name: Move a task between columns
     area: Tasks
@@ -54,7 +68,8 @@ features:
       selectors: ['[data-feature="move-task"]']
     success: task_moved
     requires: [add-task]
-    server: ["PUT /api/tasks/:id"]
+    server: ['PUT /api/tasks/:id', 'PUT /api/tasks/positions']
+    paths: ['client/src/utils/positions.js']
   - key: task-details
     name: Edit a task (details, subtasks)
     area: Tasks
@@ -62,8 +77,8 @@ features:
       selectors: ['[data-feature="task-details"]']
     success: task_edited
     requires: [add-task]
-    server: ["PUT /api/tasks/:id"]
-    paths: ["client/src/TaskDetailsModal.jsx"]
+    server: ['PUT /api/tasks/:id']
+    paths: ['client/src/components/TaskDetailsModal.jsx']
   - key: delete-task
     name: Delete a task
     area: Tasks
@@ -71,7 +86,10 @@ features:
       selectors: ['[data-feature="delete-task"]']
     success: task_deleted
     requires: [add-task]
-    server: ["DELETE /api/tasks/:id"]
+    # The trash buttons and the toast's Undo; the deletion is sent after the
+    # undo delay, as one DELETE /api/tasks. `task_delete_undone` when undone.
+    server: ['DELETE /api/tasks']
+    paths: ['client/src/components/Toaster.jsx']
   - key: clear-completed
     name: Clear completed tasks
     area: Tasks
@@ -79,7 +97,7 @@ features:
       selectors: ['[data-feature="clear-completed"]']
     success: completed_cleared
     requires: [complete-task]
-    server: ["DELETE /api/tasks/:id"]
+    server: ['DELETE /api/tasks']
   - key: switch-board
     name: Switch between the Pro and Personal boards
     purpose: Tells whether people keep two boards or live in one.
@@ -88,7 +106,7 @@ features:
       selectors: ['[data-feature="switch-board"]']
     success: board_switched
     requires: [board]
-    paths: ["client/src/KanbanApp.jsx"]
+    paths: ['client/src/components/BoardHeader.jsx']
   - key: reopen-task
     name: Reopen a completed task
     area: Tasks
@@ -96,8 +114,8 @@ features:
       selectors: ['[data-feature="reopen-task"]']
     success: task_reopened
     requires: [complete-task]
-    server: ["PUT /api/tasks/:id"]
-    paths: ["client/src/TaskCard.jsx"]
+    server: ['PUT /api/tasks/:id']
+    paths: ['client/src/components/TaskCard.jsx']
   - key: change-password
     name: Change or reset the password
     area: Access
@@ -105,7 +123,7 @@ features:
       selectors: ['[data-feature="change-password"]']
     success: password_changed
     requires: [landing]
-    paths: ["client/src/UpdatePassword.jsx"]
+    paths: ['client/src/UpdatePassword.jsx']
   - key: sign-out
     name: Sign out
     area: Access
@@ -121,4 +139,4 @@ features:
       selectors: ['[data-feature="install-app"]']
     success: app_installed
     requires: [board]
-    paths: ["client/src/hooks/useInstallApp.js"]
+    paths: ['client/src/hooks/useInstallApp.js', 'client/src/components/SettingsMenu.jsx']
