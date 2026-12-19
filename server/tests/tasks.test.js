@@ -50,6 +50,7 @@ const makeChainableMockTx = (result) => {
     select: vi.fn(() => chain),
     from: vi.fn(() => chain),
     where: vi.fn(() => chain),
+    orderBy: vi.fn(() => chain),
     insert: vi.fn(() => chain),
     values: vi.fn(() => chain),
     returning: vi.fn(() => resolved),
@@ -70,19 +71,18 @@ describe('Tasks CRUD API', () => {
   })
 
   describe('GET /api/tasks', () => {
-    it('returns tasks sorted by position for authenticated user', async () => {
-      const task1 = { ...mockTask, id: 1, position: 2.0 }
-      const task2 = { ...mockTask, id: 2, position: 1.0 }
-      withRLS.mockImplementation(async (userId, callback) => {
-        return await callback(makeChainableMockTx([task1, task2]))
-      })
+    it('returns the tasks ordered by position in SQL', async () => {
+      const task1 = { ...mockTask, id: 2, position: 1.0 }
+      const task2 = { ...mockTask, id: 1, position: 2.0 }
+      const tx = makeChainableMockTx([task1, task2])
+      withRLS.mockImplementation(async (userId, callback) => callback(tx))
 
       const res = await request(app).get('/api/tasks')
 
       expect(res.status).toBe(200)
       expect(res.body).toHaveLength(2)
       expect(res.body[0].position).toBe(1.0)
-      expect(res.body[1].position).toBe(2.0)
+      expect(tx.orderBy).toHaveBeenCalledTimes(1)
     })
 
     it('calls withRLS with the authenticated user id', async () => {
@@ -127,6 +127,47 @@ describe('Tasks CRUD API', () => {
       await request(app).post('/api/tasks').send({ title: 'New Task', position: 1.0 })
     })
 
+    it('stores only the writable fields, with the session user as owner', async () => {
+      const tx = makeChainableMockTx([mockTask])
+      withRLS.mockImplementation(async (userId, callback) => callback(tx))
+
+      await request(app)
+        .post('/api/tasks')
+        .send({
+          title: 'T',
+          position: 1,
+          id: 42,
+          userId: 'attacker-id',
+          createdAt: '2000-01-01',
+          subtasks: [{ id: 'a', title: 'x', completed: true, extra: 'dropped' }],
+        })
+
+      expect(tx.values).toHaveBeenCalledWith({
+        title: 'T',
+        position: 1,
+        subtasks: [{ id: 'a', title: 'x', completed: true }],
+        userId: mockUser.id,
+      })
+    })
+
+    it.each([
+      [{ position: 1 }, 'title is required'],
+      [{ title: 'T' }, 'position is required'],
+      [{ title: '', position: 1 }, 'invalid title'],
+      [{ title: 'T', position: 1, columnId: 'nope' }, 'invalid columnId'],
+      [{ title: 'T', position: 1, type: 'admin' }, 'invalid type'],
+      [{ title: 'T', position: 'x' }, 'invalid position'],
+      [{ title: 'T', position: 1, subtasks: 'x' }, 'subtasks must be an array'],
+      [{ title: 'T', position: 1, subtasks: [{ title: 'x' }] }, 'invalid subtask id'],
+      [{ title: 'x'.repeat(4001), position: 1 }, 'invalid title'],
+    ])('rejects an invalid body with 400 (%j)', async (body, error) => {
+      const res = await request(app).post('/api/tasks').send(body)
+
+      expect(res.status).toBe(400)
+      expect(res.body).toEqual({ error })
+      expect(withRLS).not.toHaveBeenCalled()
+    })
+
     it('returns 500 when database insert fails', async () => {
       withRLS.mockRejectedValue(new Error('DB error'))
 
@@ -150,15 +191,30 @@ describe('Tasks CRUD API', () => {
       expect(res.body[0].title).toBe('Updated Title')
     })
 
-    it('strips userId from update body to prevent ownership transfer', async () => {
-      withRLS.mockImplementation(async (userId, callback) => {
-        return await callback(makeChainableMockTx([mockTask]))
-      })
+    it('strips userId, id and createdAt from the update', async () => {
+      const tx = makeChainableMockTx([mockTask])
+      withRLS.mockImplementation(async (userId, callback) => callback(tx))
 
-      // Even if userId is sent in body, the route strips it before updating
-      const res = await request(app).put('/api/tasks/1').send({ title: 'x', userId: 'attacker-id' })
+      const res = await request(app)
+        .put('/api/tasks/1')
+        .send({ title: 'x', userId: 'attacker-id', id: 7, createdAt: '2000-01-01' })
 
       expect(res.status).toBe(200)
+      expect(tx.set).toHaveBeenCalledWith({ title: 'x' })
+    })
+
+    it('returns 400 when nothing writable is sent', async () => {
+      const res = await request(app).put('/api/tasks/1').send({ userId: 'attacker-id' })
+
+      expect(res.status).toBe(400)
+      expect(withRLS).not.toHaveBeenCalled()
+    })
+
+    it.each(['abc', '0', '-1', '1.5', 'tmp-123'])('returns 400 for task id %s', async (id) => {
+      const res = await request(app).put(`/api/tasks/${id}`).send({ title: 'x' })
+
+      expect(res.status).toBe(400)
+      expect(res.body).toEqual({ error: 'Invalid task id' })
     })
 
     it('returns 403 when task is not found or not owned by user', async () => {
@@ -236,13 +292,16 @@ describe('Tasks CRUD API', () => {
   })
 
   describe('Client routes', () => {
-    it.each(['/app', '/login', '/reset-password'])('attempts to serve the React app for %s', async (p) => {
-      // /app, /login and /reset-password get React's index.html. In tests client/dist/index.html
-      // does not exist, so Express answers with an error, but not the 404 JSON.
-      const res = await request(app).get(p)
+    it.each(['/app', '/login', '/reset-password'])(
+      'attempts to serve the React app for %s',
+      async (p) => {
+        // /app, /login and /reset-password get React's index.html. In tests client/dist/index.html
+        // does not exist, so Express answers with an error, but not the 404 JSON.
+        const res = await request(app).get(p)
 
-      expect(res.body).not.toEqual({ error: 'Not Found' })
-    })
+        expect(res.body).not.toEqual({ error: 'Not Found' })
+      }
+    )
 
     it.each(['/dashboard', '/.env', '/wp-login.php', '/assets/missing.js'])(
       'returns 404 for an unknown path (%s)',

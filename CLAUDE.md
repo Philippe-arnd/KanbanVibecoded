@@ -58,7 +58,7 @@ Tasks are encrypted client-side using `VITE_ENCRYPTION_KEY` (`client/src/utils/c
 
 ### Frontend State
 
-- `client/src/hooks/useTasks.js` — All task CRUD, drag-drop reordering, and API calls
+- `client/src/hooks/useTasks.js` — All task CRUD, drag-drop reordering, and API calls. Callbacks are stable (`useCallback` + a ref to the latest tasks) so the memoized columns and cards do not re-render; a failed write reloads the board from the server; details-modal edits are debounced (600 ms) and flushed on close and `pagehide`.
 - `client/src/hooks/useAuth.js` — Auth state
 - `client/src/KanbanApp.jsx` — Main UI with @dnd-kit drag-drop logic
 - Columns are time-based: Today, Tomorrow, This Week, This Month, Later
@@ -79,8 +79,16 @@ Tasks are encrypted client-side using `VITE_ENCRYPTION_KEY` (`client/src/utils/c
 
 - **Never add fixed host port mappings** (e.g., `3000:3000`) to `docker-compose.yml` — Coolify manages routing. Port mappings belong only in `docker-compose.override.yml` for local dev.
 - All FQDNs must use `https://` — Better Auth requires HTTPS for secure session cookies in production.
-- Express is configured with `app.set('trust proxy', true)` to correctly detect HTTPS behind Coolify's reverse proxy.
-- Docker entrypoint runs: migrations → apply RLS → seed user → start server.
+- Express is configured with `app.set('trust proxy', 1)` (one hop: Traefik) to correctly detect HTTPS behind Coolify's reverse proxy.
+- Docker entrypoint runs: migrations → apply RLS → seed user → start server (`exec`, so Node gets SIGTERM and shuts down gracefully). The seed is skipped when `TEST_USER_EMAIL` / `TEST_USER_PWD` are unset (no default credentials).
+- The image sets `NODE_ENV=production`: better-auth's rate limiting is on, CORS no longer accepts the Vite dev origins, and HSTS is sent.
+
+## Security model (server)
+
+- **Tasks API input**: `server/validation.js` whitelists the writable fields (`title`, `columnId`, `type`, `completed`, `position`, `subtasks`) and bounds their type and size; `id`, `userId` and `createdAt` are never taken from the body. Add a new column there or the API drops it.
+- **Headers**: `server/index.js` sends a CSP (`'self'` plus the OpenLens origin), `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`. Any new external script, API, font or image host must be added to the CSP, or the browser blocks it silently.
+- **CORS**: the app is same-origin; only `BETTER_AUTH_URL` (and the Vite dev origins outside production) get CORS headers. Never echo an arbitrary origin on this credentialed API.
+- **Sessions**: better-auth's `cookieCache` (5 min) spares a DB round trip per API call; a session revoked on another device stays valid here up to 5 minutes.
 
 ## Coding Conventions
 

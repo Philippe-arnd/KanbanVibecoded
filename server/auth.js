@@ -7,8 +7,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = path.dirname(__filename)
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 dotenv.config()
 
@@ -22,50 +21,75 @@ const transporter = createTransport({
   },
 })
 
+const FROM = process.env.EMAIL_FROM || 'Contact <noreply@contact.philapps.com>'
+
+// Templates are read once at start, not on every email.
+const template = (name) => fs.readFileSync(path.join(__dirname, 'db', name), 'utf-8')
+const TEMPLATES = {
+  reset: template('reset_password.html'),
+  confirm: template('confirm_signup.html'),
+}
+
+// The link goes into an HTML attribute: escape it.
+const escapeHtml = (s) =>
+  s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+async function sendLinkEmail({ to, subject, text, html, url }) {
+  try {
+    await transporter.sendMail({
+      from: FROM,
+      to,
+      subject,
+      text: `${text} ${url}`,
+      html: html.replace(/{{ \.ConfirmationURL }}/g, escapeHtml(url)),
+    })
+  } catch (e) {
+    console.error(`Failed to send "${subject}" email`, e)
+  }
+}
+
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
     provider: 'pg',
   }),
   baseURL: process.env.BETTER_AUTH_URL || process.env.BETTER_AUTH_BASE_URL,
+  session: {
+    // The session is kept in a signed cookie for 5 minutes, so the task API
+    // checks it without a database round trip on every request. A session
+    // revoked elsewhere stays usable here for at most that long.
+    cookieCache: { enabled: true, maxAge: 5 * 60 },
+  },
+  // On in production (NODE_ENV=production, set by the Dockerfile) by default;
+  // stated here so it does not depend on that. Stricter limits on sign-in and
+  // email-sending endpoints come from better-auth's built-in special rules.
+  rateLimit: { enabled: process.env.NODE_ENV === 'production' },
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
-    async sendResetPassword({ user, url, _token }) {
-      try {
-        const templatePath = path.join(__dirname, 'db', 'reset_password.html')
-        let html = fs.readFileSync(templatePath, 'utf-8')
-        html = html.replace(/{{ \.ConfirmationURL }}/g, url)
-
-        await transporter.sendMail({
-          from: 'Contact <noreply@contact.philapps.com>',
-          to: user.email,
-          subject: 'Password Reset',
-          text: `Reset your password by clicking this link: ${url}`,
-          html: html,
-        })
-      } catch (e) {
-        console.error('Failed to send reset email', e)
-      }
+    minPasswordLength: 8,
+    // Changing or resetting the password signs out every other device.
+    revokeSessionsOnPasswordReset: true,
+    async sendResetPassword({ user, url }) {
+      // Not awaited: the response time would otherwise tell whether the email exists.
+      void sendLinkEmail({
+        to: user.email,
+        subject: 'Password Reset',
+        text: 'Reset your password by clicking this link:',
+        html: TEMPLATES.reset,
+        url,
+      })
     },
   },
   emailVerification: {
     sendOnSignUp: true,
-    async sendVerificationEmail({ user, url, _token }) {
-      try {
-        const templatePath = path.join(__dirname, 'db', 'confirm_signup.html')
-        let html = fs.readFileSync(templatePath, 'utf-8')
-        html = html.replace(/{{ \.ConfirmationURL }}/g, url)
-
-        await transporter.sendMail({
-          from: 'Contact <noreply@contact.philapps.com>',
-          to: user.email,
-          subject: 'Confirm your registration',
-          text: `Please confirm your email by clicking this link: ${url}`,
-          html: html,
-        })
-      } catch (e) {
-        console.error('Failed to send verification email', e)
-      }
+    async sendVerificationEmail({ user, url }) {
+      void sendLinkEmail({
+        to: user.email,
+        subject: 'Confirm your registration',
+        text: 'Please confirm your email by clicking this link:',
+        html: TEMPLATES.confirm,
+        url,
+      })
     },
   },
 })

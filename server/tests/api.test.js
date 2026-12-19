@@ -9,8 +9,8 @@ describe('API Integration Tests', () => {
     expect(res.body).toEqual({ status: 'ok' })
   })
 
-  it('should have trust proxy enabled', () => {
-    expect(app.get('trust proxy')).toBe(true)
+  it('trusts exactly one proxy hop (Traefik)', () => {
+    expect(app.get('trust proxy')).toBe(1)
   })
 
   it('should return 401 for unauthorized tasks access', async () => {

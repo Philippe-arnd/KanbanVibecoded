@@ -4,45 +4,79 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { toNodeHandler } from 'better-auth/node'
 import { auth } from './auth.js'
-import { withRLS } from './db/index.js'
+import { withRLS, closeDb } from './db/index.js'
 import { tasks } from './db/schema.js'
-import { eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
+import { pickTaskFields, parseTaskId } from './validation.js'
 import { lensRequests, lensErrors, lensCapture, uploadSourcemaps } from './openlens.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
 const app = express()
-app.set('trust proxy', true)
+// One proxy hop (Coolify's Traefik) sits in front: req.ip is the address it saw,
+// not a client-supplied X-Forwarded-For entry.
+app.set('trust proxy', 1)
+app.disable('x-powered-by')
 const port = process.env.SERVER_PORT || 3000
+const isProduction = process.env.NODE_ENV === 'production'
 
 // OpenLens route stats and runtime health: first, so every request counts
 app.use(lensRequests())
 
+// Security headers. The CSP allows the app's own origin and, when configured,
+// the OpenLens server (c.js, /r.js, /s.js and the capture endpoints, per
+// OpenLens's docs/agents/wire.md). 'unsafe-inline' styles: Auth.jsx and
+// UpdatePassword.jsx render <style> elements.
+const lensOrigin = (() => {
+  try {
+    const h = process.env.OPENLENS_HOST || process.env.VITE_OPENLENS_HOST
+    return h ? new URL(h).origin : ''
+  } catch {
+    return ''
+  }
+})()
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' ${lensOrigin}`.trim(),
+  `connect-src 'self' ${lensOrigin}`.trim(),
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ')
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy', csp)
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('X-Frame-Options', 'DENY')
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()')
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin')
+  if (isProduction) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+  }
+  next()
+})
+
+// The browser app is served from the same origin as the API, so CORS is only
+// needed for the Vite dev server. Unknown origins get no CORS headers (the
+// browser then blocks the response): a credentialed API must not echo any origin.
+const devOrigins = isProduction ? [] : ['http://localhost:5173', 'http://127.0.0.1:5173']
+const isAllowedOrigin = (origin) =>
+  !origin ||
+  devOrigins.includes(origin) ||
+  origin === process.env.BETTER_AUTH_URL ||
+  origin === process.env.BETTER_AUTH_BASE_URL
 app.use(
   cors({
-    origin: function (origin, callback) {
-      const allowedOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173']
-      if (process.env.BETTER_AUTH_URL) {
-        allowedOrigins.push(process.env.BETTER_AUTH_URL)
-      }
-      if (process.env.BETTER_AUTH_BASE_URL) {
-        allowedOrigins.push(process.env.BETTER_AUTH_BASE_URL)
-      }
-
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true)
-      } else {
-        // In production, you might want to be more restrictive or allow all for debugging
-        callback(null, true)
-      }
-    },
+    origin: (origin, callback) => callback(null, isAllowedOrigin(origin)),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
       'Content-Type',
       'Authorization',
-      'Cookie',
       'traceparent',
       'tracestate',
       'baggage',
@@ -51,11 +85,14 @@ app.use(
   })
 )
 
-app.use(express.json())
+// Encrypted titles and up to 200 subtasks fit well below this.
+app.use(express.json({ limit: '256kb' }))
 
-// Request logger
-app.use((req, res, next) => {
-  console.log(`${new Date().toISOString()} - ${req.method} ${req.path}`)
+// API request log (the health probe and static files are left out: OpenLens
+// has their stats, and they drowned the Coolify logs).
+app.use('/api', (req, res, next) => {
+  if (req.path !== '/health')
+    console.log(`${new Date().toISOString()} - ${req.method} /api${req.path}`)
   next()
 })
 
@@ -85,14 +122,21 @@ const getSession = async (req, res, next) => {
   }
 }
 
+// Validates :id before any database work (a non-numeric id used to reach
+// Postgres and come back as a 500).
+const taskId = (req, res, next) => {
+  const id = parseTaskId(req.params.id)
+  if (id === null) return res.status(400).json({ error: 'Invalid task id' })
+  req.taskId = id
+  next()
+}
+
 // Tasks API
 app.get('/api/tasks', getSession, async (req, res) => {
   try {
-    const userTasks = await withRLS(req.user.id, async (tx) => {
-      return await tx.select().from(tasks).where(eq(tasks.userId, req.user.id))
-    })
-    // Sort by position? Client does it but good to have consistent order
-    userTasks.sort((a, b) => a.position - b.position)
+    const userTasks = await withRLS(req.user.id, (tx) =>
+      tx.select().from(tasks).where(eq(tasks.userId, req.user.id)).orderBy(asc(tasks.position))
+    )
     res.json(userTasks)
   } catch (e) {
     console.error('Get tasks error', e)
@@ -102,11 +146,15 @@ app.get('/api/tasks', getSession, async (req, res) => {
 })
 
 app.post('/api/tasks', getSession, async (req, res) => {
+  const { data, error } = pickTaskFields(req.body, { required: ['title', 'position'] })
+  if (error) return res.status(400).json({ error })
   try {
-    const newTask = { ...req.body, userId: req.user.id }
-    const result = await withRLS(req.user.id, async (tx) => {
-      return await tx.insert(tasks).values(newTask).returning()
-    })
+    const result = await withRLS(req.user.id, (tx) =>
+      tx
+        .insert(tasks)
+        .values({ ...data, userId: req.user.id })
+        .returning()
+    )
     res.json(result)
   } catch (e) {
     console.error('Create task error', e)
@@ -115,16 +163,16 @@ app.post('/api/tasks', getSession, async (req, res) => {
   }
 })
 
-app.put('/api/tasks/:id', getSession, async (req, res) => {
+app.put('/api/tasks/:id', getSession, taskId, async (req, res) => {
+  // Only the writable fields: id, userId (ownership) and createdAt are ignored.
+  const { data, error } = pickTaskFields(req.body)
+  if (error) return res.status(400).json({ error })
+  if (Object.keys(data).length === 0) return res.status(400).json({ error: 'Nothing to update' })
   try {
-    const { id } = req.params
-    // Remove userId from body to prevent ownership transfer via update
-    const { userId: _userId, ...updateData } = req.body
-
-    const result = await withRLS(req.user.id, async (tx) => {
-      // RLS will automatically restrict this update to tasks owned by req.user.id
-      return await tx.update(tasks).set(updateData).where(eq(tasks.id, id)).returning()
-    })
+    const result = await withRLS(req.user.id, (tx) =>
+      // RLS restricts this update to tasks owned by req.user.id
+      tx.update(tasks).set(data).where(eq(tasks.id, req.taskId)).returning()
+    )
 
     if (!result.length) {
       return res.status(403).json({ error: 'Forbidden or Not Found' })
@@ -137,13 +185,12 @@ app.put('/api/tasks/:id', getSession, async (req, res) => {
   }
 })
 
-app.delete('/api/tasks/:id', getSession, async (req, res) => {
+app.delete('/api/tasks/:id', getSession, taskId, async (req, res) => {
   try {
-    const { id } = req.params
-    const result = await withRLS(req.user.id, async (tx) => {
-      // RLS will automatically restrict this delete to tasks owned by req.user.id
-      return await tx.delete(tasks).where(eq(tasks.id, id)).returning()
-    })
+    const result = await withRLS(req.user.id, (tx) =>
+      // RLS restricts this delete to tasks owned by req.user.id
+      tx.delete(tasks).where(eq(tasks.id, req.taskId)).returning({ id: tasks.id })
+    )
 
     if (!result.length) {
       return res.status(403).json({ error: 'Forbidden or Not Found' })
@@ -170,10 +217,13 @@ app.use(
 
 // The client routes (client/src/App.jsx): '/' is served by express.static above,
 // '/app', '/login' and '/reset-password' get React's index.html. Keep this list in step with App.jsx.
-app.get(['/', '/app', '/app/', '/login', '/login/', '/reset-password', '/reset-password/'], (req, res) => {
-  res.setHeader('Cache-Control', 'no-cache')
-  res.sendFile(path.join(distDir, 'index.html'))
-})
+app.get(
+  ['/', '/app', '/app/', '/login', '/login/', '/reset-password', '/reset-password/'],
+  (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache')
+    res.sendFile(path.join(distDir, 'index.html'))
+  }
+)
 
 // Anything else is a 404: an unknown API route, a missing build file (index.html
 // under a JS name would break the page) or a scanner probing /.env, /wp-login.php…
@@ -187,11 +237,24 @@ app.use((req, res) => {
 app.use(lensErrors())
 
 if (process.env.NODE_ENV !== 'test') {
-  app.listen(port, '0.0.0.0', () => {
+  const server = app.listen(port, '0.0.0.0', () => {
     console.log(`Server running on port ${port}`)
     // In the background: the browser bundle's source maps (Dockerfile → ./sourcemaps).
     void uploadSourcemaps(path.join(__dirname, '../sourcemaps'))
   })
+
+  // Graceful shutdown: Coolify sends SIGTERM on each redeploy. Finish the
+  // requests in flight and close the database pools before exiting.
+  const shutdown = (signal) => {
+    console.log(`${signal} received, shutting down`)
+    server.close(() => {
+      closeDb().finally(() => process.exit(0))
+    })
+    server.closeIdleConnections?.()
+    setTimeout(() => process.exit(0), 8000).unref()
+  }
+  process.once('SIGTERM', shutdown)
+  process.once('SIGINT', shutdown)
 }
 
 export { app }

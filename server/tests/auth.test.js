@@ -5,7 +5,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const { mockAuthConfig, mockSendMail, mockReadFileSync } = vi.hoisted(() => ({
   mockAuthConfig: { value: null },
   mockSendMail: vi.fn(),
-  mockReadFileSync: vi.fn(),
+  // Templates are read once, when auth.js loads.
+  mockReadFileSync: vi.fn((file) =>
+    String(file).includes('reset_password')
+      ? 'Click here: {{ .ConfirmationURL }} — <a href="{{ .ConfirmationURL }}">reset</a>'
+      : 'Confirm at: {{ .ConfirmationURL }}'
+  ),
 }))
 
 vi.mock('better-auth', () => ({
@@ -66,92 +71,77 @@ describe('Auth module', () => {
     expect(config.emailVerification.sendOnSignUp).toBe(true)
   })
 
+  it('caches sessions in a cookie and enables rate limiting in production only', () => {
+    const config = mockAuthConfig.value
+    expect(config.session.cookieCache).toEqual({ enabled: true, maxAge: 300 })
+    expect(config.rateLimit.enabled).toBe(false) // NODE_ENV=test
+    expect(config.emailAndPassword.minPasswordLength).toBe(8)
+  })
+
   describe('sendResetPassword callback', () => {
     beforeEach(() => {
-      vi.clearAllMocks()
-      mockReadFileSync.mockReturnValue('Click here: {{ .ConfirmationURL }} to reset')
+      mockSendMail.mockReset()
     })
 
-    it('reads template, replaces URL placeholder, and sends email', async () => {
+    it('sends the reset email with every placeholder replaced', async () => {
       mockSendMail.mockResolvedValue({ messageId: 'msg-001' })
       const { sendResetPassword } = mockAuthConfig.value.emailAndPassword
 
       await sendResetPassword({
         user: { email: 'user@example.com' },
         url: 'https://app.example.com/reset?token=abc123',
-        _token: 'abc123',
       })
 
-      expect(mockReadFileSync).toHaveBeenCalledWith(
-        expect.stringContaining('reset_password.html'),
-        'utf-8'
-      )
+      await vi.waitFor(() => expect(mockSendMail).toHaveBeenCalledTimes(1))
       expect(mockSendMail).toHaveBeenCalledWith(
         expect.objectContaining({
           to: 'user@example.com',
           subject: 'Password Reset',
-          html: 'Click here: https://app.example.com/reset?token=abc123 to reset',
+          html: 'Click here: https://app.example.com/reset?token=abc123 — <a href="https://app.example.com/reset?token=abc123">reset</a>',
           text: expect.stringContaining('https://app.example.com/reset?token=abc123'),
         })
       )
     })
 
-    it('replaces all occurrences of the URL placeholder in the template', async () => {
-      mockReadFileSync.mockReturnValue(
-        '{{ .ConfirmationURL }} — <a href="{{ .ConfirmationURL }}">Click here</a>'
-      )
+    it('escapes the link for HTML', async () => {
       mockSendMail.mockResolvedValue({})
       const { sendResetPassword } = mockAuthConfig.value.emailAndPassword
 
-      await sendResetPassword({ user: { email: 'u@e.com' }, url: 'https://reset.url' })
+      await sendResetPassword({ user: { email: 'u@e.com' }, url: 'https://x.com/?a=1&b="2"' })
 
-      const callArg = mockSendMail.mock.calls[0][0]
-      expect(callArg.html).toBe('https://reset.url — <a href="https://reset.url">Click here</a>')
+      await vi.waitFor(() => expect(mockSendMail).toHaveBeenCalledTimes(1))
+      expect(mockSendMail.mock.calls[0][0].html).toContain(
+        'href="https://x.com/?a=1&amp;b=&quot;2&quot;"'
+      )
     })
 
-    it('handles template read errors gracefully without throwing', async () => {
-      mockReadFileSync.mockImplementation(() => {
-        throw new Error('ENOENT: file not found')
-      })
+    it('does not wait for SMTP, and swallows its errors', async () => {
+      let rejectSend
+      mockSendMail.mockReturnValue(new Promise((_, reject) => (rejectSend = reject)))
       const { sendResetPassword } = mockAuthConfig.value.emailAndPassword
 
       await expect(
         sendResetPassword({ user: { email: 'u@e.com' }, url: 'https://x.com' })
       ).resolves.toBeUndefined()
-
-      expect(mockSendMail).not.toHaveBeenCalled()
-    })
-
-    it('handles sendMail errors gracefully without throwing', async () => {
-      mockSendMail.mockRejectedValue(new Error('SMTP connection refused'))
-      const { sendResetPassword } = mockAuthConfig.value.emailAndPassword
-
-      await expect(
-        sendResetPassword({ user: { email: 'u@e.com' }, url: 'https://x.com' })
-      ).resolves.toBeUndefined()
+      rejectSend(new Error('SMTP connection refused'))
     })
   })
 
   describe('sendVerificationEmail callback', () => {
     beforeEach(() => {
-      vi.clearAllMocks()
-      mockReadFileSync.mockReturnValue('Confirm at: {{ .ConfirmationURL }}')
+      mockSendMail.mockReset()
     })
 
-    it('reads template, replaces URL placeholder, and sends verification email', async () => {
+    it('sends the verification email', async () => {
       mockSendMail.mockResolvedValue({ messageId: 'msg-002' })
       const { sendVerificationEmail } = mockAuthConfig.value.emailVerification
 
       await sendVerificationEmail({
         user: { email: 'newuser@example.com' },
         url: 'https://app.example.com/verify?token=xyz789',
-        _token: 'xyz789',
       })
 
-      expect(mockReadFileSync).toHaveBeenCalledWith(
-        expect.stringContaining('confirm_signup.html'),
-        'utf-8'
-      )
+      await vi.waitFor(() => expect(mockSendMail).toHaveBeenCalledTimes(1))
       expect(mockSendMail).toHaveBeenCalledWith(
         expect.objectContaining({
           to: 'newuser@example.com',
@@ -162,20 +152,7 @@ describe('Auth module', () => {
       )
     })
 
-    it('handles template read errors gracefully without throwing', async () => {
-      mockReadFileSync.mockImplementation(() => {
-        throw new Error('ENOENT: file not found')
-      })
-      const { sendVerificationEmail } = mockAuthConfig.value.emailVerification
-
-      await expect(
-        sendVerificationEmail({ user: { email: 'u@e.com' }, url: 'https://x.com' })
-      ).resolves.toBeUndefined()
-
-      expect(mockSendMail).not.toHaveBeenCalled()
-    })
-
-    it('handles sendMail errors gracefully without throwing', async () => {
+    it('swallows SMTP errors', async () => {
       mockSendMail.mockRejectedValue(new Error('SMTP timeout'))
       const { sendVerificationEmail } = mockAuthConfig.value.emailVerification
 
