@@ -47,6 +47,20 @@ if (adminPool) {
 }
 export const adminDb = adminPool ? drizzle(adminPool, { schema }) : null
 
+// Health probe: one round trip on the app's own pool (its role and password),
+// bounded so a hung database fails the check instead of hanging it.
+export async function pingDb(timeoutMs = 2000) {
+  let timer
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('database ping timed out')), timeoutMs)
+  })
+  try {
+    await Promise.race([pool.query('SELECT 1'), timeout])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export async function withRLS(userId, callback) {
   return await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT set_config('app.current_user_id', ${userId}, true)`)

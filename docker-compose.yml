@@ -1,3 +1,6 @@
+# Local full stack and CI only. Production (Coolify) builds the Dockerfile as a
+# single app (rolling updates, zero downtime) against a standalone Coolify
+# Postgres with scheduled backups: see "Deployment (Coolify)" in CLAUDE.md.
 services:
   app:
     build:

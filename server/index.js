@@ -4,7 +4,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { toNodeHandler } from 'better-auth/node'
 import { auth } from './auth.js'
-import { withRLS, closeDb } from './db/index.js'
+import { withRLS, closeDb, pingDb } from './db/index.js'
 import { tasks } from './db/schema.js'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { encryptTaskFields, decryptTask } from './crypto.js'
@@ -98,7 +98,19 @@ app.use('/api', (req, res, next) => {
 })
 
 // Healthcheck for Coolify
-app.get('/api/health', (req, res) => {
+// Docker HEALTHCHECK and Coolify's rolling update both wait on this: it checks
+// the database through the app's own connection, so a new container with a
+// wrong DATABASE_URL never takes over from a working one. Unit tests have no
+// database, so the ping is skipped under NODE_ENV=test.
+app.get('/api/health', async (req, res) => {
+  if (process.env.NODE_ENV !== 'test') {
+    try {
+      await pingDb()
+    } catch (e) {
+      console.error('[health] database unreachable:', e.message)
+      return res.status(503).json({ status: 'error', database: 'unreachable' })
+    }
+  }
   res.json({ status: 'ok' })
 })
 

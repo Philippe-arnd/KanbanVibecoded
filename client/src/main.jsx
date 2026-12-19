@@ -8,6 +8,18 @@ import { initOpenLens } from './openlens.js'
 
 initOpenLens()
 
+// After a deploy, a tab opened on the previous version asks for lazy chunks
+// (KanbanApp, Landing...) whose hashed names no longer exist: reload to get the
+// new index.html. At most once a minute, so a real outage cannot loop.
+window.addEventListener('vite:preloadError', (event) => {
+  const KEY = 'kanban-preload-reload-at'
+  const last = Number(sessionStorage.getItem(KEY) || 0)
+  if (Date.now() - last < 60_000) return
+  sessionStorage.setItem(KEY, String(Date.now()))
+  event.preventDefault()
+  window.location.reload()
+})
+
 // Offline app shell (client/public/sw.js). Production builds only: in dev it
 // would serve stale modules over Vite's hot reload.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
