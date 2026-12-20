@@ -4,9 +4,15 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 // Landing is only for `/`: its own chunk, so `/app` does not download it.
 const Landing = lazy(() => import('./Landing').then((m) => ({ default: m.Landing })))
 // The board (dnd-kit) is its own chunk too: `/` and `/login` do not download it.
-const KanbanApp = lazy(() => import('./KanbanApp'))
+const loadKanbanApp = () => import('./KanbanApp')
+const KanbanApp = lazy(loadKanbanApp)
 import { Login } from './Login'
 import { ResetPassword } from './ResetPassword'
+import { wasSignedIn } from './hooks/useAuth'
+
+// A returning user opening `/` is about to be sent to /app: fetch the board's
+// chunk alongside get-session instead of after it (no blank screen between).
+if (window.location.pathname === '/' && wasSignedIn()) loadKanbanApp().catch(() => {})
 
 export function App() {
   return (
