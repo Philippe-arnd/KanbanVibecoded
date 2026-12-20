@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import React from 'react'
+import { Link, Navigate } from 'react-router-dom'
 import {
   Bot,
   CalendarDays,
@@ -10,7 +10,7 @@ import {
   MousePointer,
   WifiOff,
 } from 'lucide-react'
-import { useAuth } from './hooks/useAuth'
+import { useAuth, wasSignedIn } from './hooks/useAuth'
 
 const FEATURES = [
   {
@@ -60,15 +60,15 @@ const SYSTEM_CHECK = [
 
 export function Landing() {
   const { session, loading } = useAuth()
-  const navigate = useNavigate()
 
-  useEffect(() => {
-    if (!loading && session) {
-      navigate('/app')
-    }
-  }, [session, loading, navigate])
+  // Redirect during render, not in an effect: an effect runs after the paint,
+  // so a signed-in user used to see the whole landing for a frame.
+  if (session) return <Navigate to="/app" replace />
 
   if (loading) {
+    // A returning user is almost always headed for the board: show nothing
+    // rather than a landing-styled screen.
+    if (wasSignedIn()) return null
     return (
       <div className="min-h-screen bg-[#586A7A] flex items-center justify-center">
         <div className="text-white font-mono animate-pulse">LOADING SYSTEM...</div>
