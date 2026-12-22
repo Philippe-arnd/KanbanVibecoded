@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { useTasks, SAVE_DELAY_MS, UNDO_DELAY_MS } from './useTasks'
+import { settleWork } from '../utils/pendingWork'
 
 const session = { user: { id: 'u1' } }
 const serverTasks = [
@@ -61,6 +62,27 @@ describe('useTasks', () => {
     const { result } = renderHook(() => useTasks(null))
     expect(result.current.tasks).toEqual([])
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('sends pending edits and deletions before an update, and waits for them', async () => {
+    const { result } = await setup()
+    const answers = []
+    fetchMock.mockImplementation(
+      () =>
+        new Promise((resolve) => answers.push(() => resolve({ ok: true, json: async () => ({}) })))
+    )
+    act(() => {
+      result.current.updateTask({ id: 1, title: 'one!', subtasks: [] })
+      result.current.deleteTask(2)
+    })
+    const settled = vi.fn()
+    const done = settleWork().then(settled)
+    await waitFor(() => expect(answers).toHaveLength(2))
+    expect(calls('PUT')).toHaveLength(1)
+    expect(calls('DELETE')).toHaveLength(1)
+    expect(settled).not.toHaveBeenCalled()
+    answers.forEach((answer) => answer())
+    await done
   })
 
   it('debounces modal edits into one PUT', async () => {

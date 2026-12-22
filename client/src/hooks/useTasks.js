@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useTransition, useCallback, useRef } from 'react'
 import { computeMove } from '../utils/positions'
 import { lensTrack } from '../openlens.js'
+import { FLUSH_EVENT, trackWork } from '../utils/pendingWork'
 
 const API_URL = '/api'
 // Edits in the details modal are saved this long after the last keystroke,
@@ -22,7 +23,7 @@ const subtasksBody = (subtasks) =>
 // normal request (it may not finish if the page is closing, but it is not dropped).
 const KEEPALIVE_MAX = 60_000
 
-async function api(path, { method = 'GET', body, keepalive } = {}) {
+async function request(path, { method = 'GET', body, keepalive } = {}) {
   const json = body ? JSON.stringify(body) : undefined
   const res = await fetch(`${API_URL}${path}`, {
     method,
@@ -33,6 +34,12 @@ async function api(path, { method = 'GET', body, keepalive } = {}) {
   })
   if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status}`)
   return res.json()
+}
+
+// Writes are tracked: the update banner waits for them before reloading.
+const api = (path, options) => {
+  const sent = request(path, options)
+  return (options?.method ?? 'GET') === 'GET' ? sent : trackWork(sent)
 }
 
 /**
@@ -141,12 +148,14 @@ export function useTasks(session, { onError } = {}) {
     [flushSave, commitDelete]
   )
 
-  // Leaving the page or the board: send what is still waiting.
+  // Leaving the page or the board, or about to update: send what is still waiting.
   useEffect(() => {
     const flushAll = () => flushPending({ keepalive: true })
     window.addEventListener('pagehide', flushAll)
+    window.addEventListener(FLUSH_EVENT, flushAll)
     return () => {
       window.removeEventListener('pagehide', flushAll)
+      window.removeEventListener(FLUSH_EVENT, flushAll)
       flushAll()
     }
   }, [flushPending])
