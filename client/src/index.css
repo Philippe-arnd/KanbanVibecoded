@@ -37,3 +37,9 @@ body {
     linear-gradient(90deg, rgb(0 0 0 / 0.05) 1px, transparent 1px);
   background-size: 16px 16px;
 }
+
+/* No update offer while a text field is focused or holds text (new task, open
+   task, sign-in form): reloading would lose what is being typed. */
+body:has(:is(input, textarea):is(:focus, :not(:placeholder-shown))) .update-banner {
+  display: none;
+}

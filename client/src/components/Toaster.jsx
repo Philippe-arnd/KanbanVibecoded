@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { ToastContext } from './toast-context'
+import { UpdateBanner } from './UpdateBanner'
 
 // Small notifications at the bottom of the screen: errors ("couldn't save")
 // and undoable actions ("Task deleted · Undo"). Neo-brutalist like the rest.
@@ -73,6 +74,8 @@ export function ToastProvider({ children }) {
             </button>
           </div>
         ))}
+        {/* Stacked with the toasts, so neither hides the other */}
+        <UpdateBanner />
       </div>
     </ToastContext.Provider>
   )

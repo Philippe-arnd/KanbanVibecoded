@@ -72,6 +72,7 @@ Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and 
 - `client/src/hooks/useAuth.js` — Auth state
 - `client/src/KanbanApp.jsx` — The board page: wires the hooks, columns and drag-drop. UI pieces live in `client/src/components/` (`BoardHeader`, `SettingsMenu`, `KanbanColumn`, `TaskCard`, `TaskDetailsModal`, `Toaster` + `toast-context`, `RetroAssistant`).
 - `client/src/main.jsx` — reloads the page (at most once a minute) on `vite:preloadError`: a tab opened before a deploy asks for lazy chunks that no longer exist.
+- `client/src/components/UpdateBanner.jsx` — Offers to reload when a new client is online: compares the page's hashed entry script with the one in the current `index.html` when the app comes back to the front (once a minute at most) and every 30 min. Never reloads by itself, hidden while a text field is focused or filled (`index.css`), waits for the writes in flight (`utils/pendingWork.js`). Tested in `UpdateBanner.test.jsx`.
 - `client/public/sw.js` — Service worker (production builds only): offline app shell, cache-first `/assets/*`, never touches `/api/*`. Bump its `VERSION` to drop the caches.
 - Icon-only buttons carry a static `aria-label` (also what OpenLens reports for clicks): never put user data in it.
 - Columns are time-based: Today, Tomorrow, This Week, This Month, Later
