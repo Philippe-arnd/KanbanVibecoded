@@ -8,7 +8,7 @@ on:
 jobs:
   pr-validation:
     name: PR Validation
-    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-pr-validation.yml@main
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-pr-validation.yml@v1
     with:
       postgres-db: 'kanban_test'
       # push first stands for a database created before versioned migrations
@@ -26,7 +26,7 @@ jobs:
 
   security-performance:
     name: Security & Performance
-    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-security-performance.yml@main
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-security-performance.yml@v1
     with:
       bundle-client-dir: 'client'
       semgrep-extra-config: '.semgrep.yml'
@@ -39,7 +39,7 @@ jobs:
 
   docker-validation:
     name: Docker Validation
-    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-docker-validation.yml@main
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-docker-validation.yml@v1
     with:
       use-compose: true
       compose-env-content: |

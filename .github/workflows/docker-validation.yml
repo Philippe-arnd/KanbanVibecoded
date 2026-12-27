@@ -1,13 +1,7 @@
 name: Docker Validation
 
+# Pull requests are covered by ci.yml; this one checks main and release tags.
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'Dockerfile'
-      - 'docker-compose*.yml'
-      - '.dockerignore'
-    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
     tags:
@@ -15,18 +9,17 @@ on:
       - '[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]-*'
 
 concurrency:
-  group: docker-validation-${{ github.event.pull_request.number || github.ref_name }}
+  group: docker-validation-${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   docker-validation:
     name: Docker Validation
-    if: github.event_name == 'push' || github.event.pull_request.draft == false
     permissions:
       contents: read
       security-events: write
       actions: write
-    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-docker-validation.yml@main
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-docker-validation.yml@v1
     with:
       postgres-db: 'kanban_test'
       postgres-image: 'postgres:19-alpine'

@@ -2,11 +2,7 @@ name: Auto Merge
 
 on:
   workflow_run:
-    workflows:
-      - 'PR Validation'
-      - 'Security & Performance'
-      - 'Dependency Review'
-      - 'Docker Validation'
+    workflows: ['CI']
     types: [completed]
 
 concurrency:
@@ -16,25 +12,13 @@ concurrency:
 jobs:
   auto-merge:
     name: Auto Merge
-    # Also run on failure: if all 4 triggering workflows failed, success-only would
-    # never evaluate check-status, so a fully-broken Renovate PR would never get an
-    # issue filed either. check-status re-derives real state from the checks API.
-    # Never for a fork's PR: its branch name and code are not ours, and this job
-    # holds a write token.
+    # Never for a fork's PR: its branch name is not ours, and this job holds a write token.
     if: >-
       github.event.workflow_run.head_repository.full_name == github.repository &&
       (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')
-    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-auto-merge.yml@main
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-auto-merge.yml@v1
     with:
-      required-checks: |
-        PR Validation / ✅ Quick Checks
-        PR Validation / 🧪 Vitest Tests
-        PR Validation / 🔒 RLS Tests
-        Security & Performance / 🔑 Secret Detection
-        Security & Performance / 🛡️ Security Scan
-        Dependency Review / 🔎 Review Dependencies for Vulnerabilities
-      conditional-checks: |
-        Docker Validation / 🐳 Build & Validate Docker Image
+      required-checks: gate
       merge-method: 'squash'
       base-branch: 'main'
       block-label: ''

@@ -1,28 +1,128 @@
-name: 🔧 CI (Build Check)
+name: CI
+
+# Everything a pull request must pass, in one workflow. `gate` is the single
+# verdict auto-merge waits for. Drafts run too: a skipped check would count as
+# passed for branch protection.
 
 on:
-  push:
-    branches: [main, dev]
   pull_request:
     branches: [main, dev]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
-  test-and-build:
-    name: 🏗️ Build Check
+  pr-validation:
+    name: PR Validation
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-pr-validation.yml@v1
+    with:
+      postgres-db: 'kanban_test'
+      # push first stands for a database created before versioned migrations
+      # (prod), so migrate.js takes its baseline path; Docker Validation covers
+      # a fresh database.
+      db-migration-command: 'npx drizzle-kit push --config=server/drizzle.config.js --force && node server/db/migrate.js'
+      db-rls-setup-command: 'node server/db/apply-rls.js'
+      rls-test-command: 'node --test --test-concurrency=1 server/tests/test-rls.js server/tests/test-encrypt-tasks.js'
+      test-env: |
+        BETTER_AUTH_SECRET=ci-secret-for-better-auth-minimum-32-chars
+        BETTER_AUTH_URL=http://localhost:3000
+    permissions:
+      contents: read
+      pull-requests: write
+
+  security-performance:
+    name: Security & Performance
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-security-performance.yml@v1
+    with:
+      bundle-client-dir: 'client'
+      semgrep-extra-config: '.semgrep.yml'
+      bundle-js-limit-kb: 600
+      bundle-css-limit-kb: 80
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write
+
+  dependency-review:
+    name: Dependency Review
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-dependency-review.yml@v1
+    with:
+      fail-on-severity: 'high'
+      allow-licenses: 'MIT, MIT-0, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD'
+      # LightningCSS (MPL-2.0) is a transitive build-only dependency of @tailwindcss/vite.
+      # Its copyleft clause applies solely to modifications of LightningCSS itself,
+      # not to projects that use it as a build tool.
+      allow-dependencies-licenses: >-
+        pkg:npm/lightningcss,
+        pkg:npm/lightningcss-android-arm64,
+        pkg:npm/lightningcss-darwin-arm64,
+        pkg:npm/lightningcss-darwin-x64,
+        pkg:npm/lightningcss-freebsd-x64,
+        pkg:npm/lightningcss-linux-arm-gnueabihf,
+        pkg:npm/lightningcss-linux-arm64-gnu,
+        pkg:npm/lightningcss-linux-arm64-musl,
+        pkg:npm/lightningcss-linux-x64-gnu,
+        pkg:npm/lightningcss-linux-x64-musl,
+        pkg:npm/lightningcss-win32-arm64-msvc,
+        pkg:npm/lightningcss-win32-x64-msvc
+      openssf-warn-level: 3
+    permissions:
+      contents: read
+      pull-requests: write
+
+  # A job-level filter rather than `paths:`, which only filters whole workflows.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      docker: ${{ steps.files.outputs.docker }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+          pattern='^Dockerfile$|^docker-compose[^/]*\.yml$|^\.dockerignore$|^\.github/workflows/ci\.yml$'
+          if grep -qE "$pattern" <<< "$files"; then docker=true; else docker=false; fi
+          echo "docker=$docker" >> "$GITHUB_OUTPUT"
+
+  docker-validation:
+    name: Docker Validation
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
+    permissions:
+      contents: read
+      security-events: write
+      actions: write
+    uses: Philippe-arnd/reusable-workflow-vibecoded/.github/workflows/reusable-docker-validation.yml@v1
+    with:
+      postgres-db: 'kanban_test'
+      postgres-image: 'postgres:19-alpine'
+      # Production Postgres is the standalone Coolify database, not the compose
+      # service: compose is dev/CI only and has no volume to protect, so a major
+      # change of its image is not a prod migration (see CLAUDE.md, Deployment).
+      db-upgrade-check: false
+      image-tag: 'kanban-app:ci-test'
+      app-env: |
+        BETTER_AUTH_SECRET=ci-secret-for-better-auth-minimum-32-chars
+        BETTER_AUTH_URL=http://localhost:3000
+        NODE_ENV=production
+        TASKS_ENCRYPTION_KEY=Y2ktZHVtbXkta2V5LWZvci10YXNrcy0zMmJ5dGVzISE=
+
+  gate:
+    needs: [pr-validation, security-performance, dependency-review, changes, docker-validation]
+    if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: 📥 Checkout code
-        uses: actions/checkout@v7
-
-      - name: ⚙️ Setup Node.js
-        uses: actions/setup-node@v7
+      - uses: Philippe-arnd/reusable-workflow-vibecoded/.github/actions/gate@v1
         with:
-          node-version: 26
-          cache: 'npm'
-          cache-dependency-path: package-lock.json
-
-      - name: 📦 Install dependencies
-        run: npm ci
-
-      - name: 🏗️ Build
-        run: npm run build
+          needs: ${{ toJSON(needs) }}
