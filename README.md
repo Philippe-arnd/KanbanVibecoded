@@ -10,14 +10,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Philippe-arnd/KanbanVibecoded/actions/workflows/pr-validation.yml">
-    <img alt="PR Validation" src="https://github.com/Philippe-arnd/KanbanVibecoded/actions/workflows/pr-validation.yml/badge.svg" />
+  <a href="https://github.com/Philippe-arnd/KanbanVibecoded/actions/workflows/ci.yml">
+    <img alt="CI" src="https://github.com/Philippe-arnd/KanbanVibecoded/actions/workflows/ci.yml/badge.svg" />
   </a>
   <a href="https://github.com/Philippe-arnd/KanbanVibecoded/actions/workflows/docker-validation.yml">
     <img alt="Docker Validation" src="https://github.com/Philippe-arnd/KanbanVibecoded/actions/workflows/docker-validation.yml/badge.svg" />
-  </a>
-  <a href="https://github.com/Philippe-arnd/KanbanVibecoded/actions/workflows/dependency-review.yml">
-    <img alt="Dependency Review" src="https://github.com/Philippe-arnd/KanbanVibecoded/actions/workflows/dependency-review.yml/badge.svg" />
   </a>
   <a href="https://github.com/Philippe-arnd/KanbanVibecoded/releases">
     <img alt="Latest Release" src="https://img.shields.io/github/v/tag/Philippe-arnd/KanbanVibecoded?label=release&color=blue" />
@@ -97,15 +94,15 @@ node --test server/tests/test-rls.js  # RLS isolation tests (needs a Postgres, s
 
 ## 🔄 CI/CD
 
-9 GitHub Actions workflows active on `main`:
+7 GitHub Actions workflows active on `main`:
 
 | Workflow               | Trigger                                 | Purpose                                             |
 | ---------------------- | --------------------------------------- | --------------------------------------------------- |
-| CI                     | Push to main/dev                        | Build check                                         |
-| PR Validation          | PR → main                               | Lint, Vitest, RLS tests, coverage report            |
-| Security & Performance | PR → main                               | Secret scan, SAST, bundle size                      |
-| Dependency Review      | PR → main                               | CVE and license compliance                          |
-| Docker Validation      | PR → main (Docker files) or release tag | Docker build + Trivy CVE scan + SBOM + health check |
+| Build check | Push to main/dev | Build only |
+| CI | PR → main / dev | All the checks below, ending with `gate` |
+| Security & Performance | In CI | Secret scan, SAST, bundle size |
+| Dependency Review | In CI | CVE and license compliance |
+| Docker Validation      | In CI (Docker files), main, release tags | Docker build + Trivy CVE scan + SBOM + health check |
 | Auto Merge             | All checks green                        | Squash merge                                        |
 | OpenLens release       | Merge to main                           | Records the release in OpenLens (verdicts, notes)   |
 | Weekly pipeline        | Sundays 03:00 UTC                       | Full PR pipeline on `main`, Docker via compose      |

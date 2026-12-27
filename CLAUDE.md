@@ -121,14 +121,10 @@ Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and 
 
 7 GitHub Actions workflows are active on `main`. See `.github/workflows/workflow.md` for full architecture docs.
 
-**Workflows:** `ci.yml` and `release.yml` run inline; the other 5 are thin callers delegating to [`Philippe-arnd/reusable-workflow-vibecoded`](https://github.com/Philippe-arnd/reusable-workflow-vibecoded):
+**Workflows:** see `.github/workflows/workflow.md`. Shared jobs come from [`Philippe-arnd/reusable-workflow-vibecoded`](https://github.com/Philippe-arnd/reusable-workflow-vibecoded) at `@v1`.
 
-- `ci.yml` — Inline build check on every push to main/dev
-- `pr-validation.yml` — Calls `reusable-pr-validation.yml` (lint/build + Vitest + RLS tests + coverage report)
-- `security-performance.yml` — Calls `reusable-security-performance.yml` (Gitleaks, Semgrep, bundle size)
-- `dependency-review.yml` — Calls `reusable-dependency-review.yml` (CVE and license check)
-- `docker-validation.yml` — Calls `reusable-docker-validation.yml` (Docker build + Trivy CVE scan + SBOM + health check, path-filtered + release tags)
-- `auto-merge.yml` — Calls `reusable-auto-merge.yml` (squash-merges when all 6 required checks pass)
+- `ci.yml` — every PR check, ending with the `gate` job
+- `auto-merge.yml` — squash-merges once `gate` passed; a new CI job goes in `gate.needs`
 - `release.yml` — Inline manual release: generates tag `YYYY.MM.DD` (or `YYYY.MM.DD-X`), changelog, and GitHub release
 
 **Key gotchas:**
@@ -143,9 +139,9 @@ Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and 
 - Docker: use `-p 3000` (no fixed host port), get dynamic port with `docker port <container> 3000 | cut -d: -f2`
 - Docker validation runs Trivy (CRITICAL/HIGH CVEs) + SBOM by default — results go to GitHub Security tab as SARIF; `trivy-fail-on-finding: false` so it reports without blocking
 - `format()` in GHA outputs literal `\n` — NOT real newlines. For multi-line markdown in `body: |` blocks, put each row on its own YAML line with a separate `${{ }}` expression
-- Reusable workflow jobs appear in GitHub checks as `"Caller Workflow / Job Name"` — update BOTH `auto-merge.yml` required-checks AND branch protection rules when renaming: `gh api repos/.../branches/main/protection/required_status_checks/contexts --method PUT`
+- Reusable workflow jobs appear in GitHub checks as `"<job id or name> / Job Name"`: auto-merge only reads `gate`, but a branch ruleset naming individual checks must follow renames
 
-**Required checks for auto-merge (6 total):** "PR Validation / ✅ Quick Checks", "PR Validation / 🧪 Vitest Tests", "PR Validation / 🔒 RLS Tests", "Security & Performance / 🔑 Secret Detection", "Security & Performance / 🛡️ Security Scan", "Dependency Review / 🔎 Review Dependencies for Vulnerabilities"
+**Required check for auto-merge:** `gate`
 
 ## Commit Message Format
 
