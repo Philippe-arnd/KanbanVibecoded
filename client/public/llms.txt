@@ -115,7 +115,7 @@ Branch on `code`; `message` says how to fix the request.
 | ------ | ------------------------------------------------------------------- |
 | 400    | `invalid_request`, `invalid_json`, `invalid_cursor`, `invalid_file` |
 | 401    | `unauthorized`: token unknown, revoked or expired                   |
-| 403    | `read_only_token`, `session_required`, `forbidden_origin` (`/mcp`)   |
+| 403    | `read_only_token`, `session_required`, `forbidden_origin` (`/mcp`)  |
 | 404    | `not_found`                                                         |
 | 409    | `conflict`, `in_trash`, `unreadable`, `too_many_tokens`             |
 | 413    | `too_large`                                                         |
