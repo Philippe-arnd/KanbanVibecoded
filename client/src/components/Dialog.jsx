@@ -21,6 +21,13 @@ export function Dialog({ title, Icon, color = 'bg-[#89CFF0]', onClose, feature, 
     ref.current?.focus()
     return () => before?.focus?.()
   }, [])
+  // On the document: a button that gets disabled loses the focus, and the
+  // dialog would no longer hear the key.
+  useEffect(() => {
+    const onKeyDown = (e) => e.key === 'Escape' && onClose()
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
 
   return (
     <div
@@ -34,7 +41,6 @@ export function Dialog({ title, Icon, color = 'bg-[#89CFF0]', onClose, feature, 
         aria-labelledby={titleId}
         tabIndex={-1}
         data-feature={feature}
-        onKeyDown={(e) => e.key === 'Escape' && onClose()}
         className="bg-[#E0EBDD] w-full max-w-lg max-h-[90vh] flex flex-col border-2 border-black shadow-[4px_4px_0px_0px_#000] outline-none"
       >
         <div className={`p-2 border-b-2 border-black ${color} flex items-center gap-2`}>

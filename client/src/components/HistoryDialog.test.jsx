@@ -32,7 +32,8 @@ describe('HistoryDialog', () => {
       })
     )
     const onRestored = vi.fn()
-    render(<HistoryDialog onClose={() => {}} onRestored={onRestored} />)
+    const onClose = vi.fn()
+    render(<HistoryDialog onClose={onClose} onRestored={onRestored} />)
     // Only the deletion can be undone
     fireEvent.click(await screen.findByText('Undo'))
     await waitFor(() => expect(onRestored).toHaveBeenCalledOnce())
@@ -40,5 +41,8 @@ describe('HistoryDialog', () => {
     expect(JSON.parse(init.body)).toEqual({ ids: ['a', 'b'] })
     expect(await screen.findByText('The trash is empty.')).toBeTruthy()
     expect(screen.queryByText('Undo')).toBeNull()
+    // Escape works even once the focused button is gone
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledOnce()
   })
 })

@@ -9,6 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm run dev          # Run full stack (server + client concurrently)
 npm run dev:client   # Vite dev server only (port 5173)
 npm run start:server # Express server only (port 3000)
+npm run sandbox      # Whole app in memory with fake data and tokens (scripts/sandbox.js): no Docker, no .env
 
 # Build & Quality
 npm run build        # Vite production build

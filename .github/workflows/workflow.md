@@ -6,15 +6,15 @@ Jobs live in [reusable-workflow-vibecoded](https://github.com/Philippe-arnd/reus
 PR → CI (pr-validation, security-performance, dependency-review, docker-validation) → gate → Auto Merge → main
 ```
 
-| File | Trigger | Purpose |
-|------|---------|---------|
-| `ci.yml` | pull request to `main` / `dev`, drafts included | Every PR check, ending with `gate` |
-| `auto-merge.yml` | `CI` completed | Squash-merges a non-draft PR to `main` whose `gate` passed; files an issue for a failing Renovate PR |
-| `build-check.yml` | push to `main` / `dev` | Build only |
-| `docker-validation.yml` | push to `main`, release tags | Docker build, Trivy, health check |
-| `weekly-pipeline.yml` | Sunday 03:00 UTC, manual | Everything, in compose mode |
-| `openlens-release.yml` | after Auto Merge, push, manual | Records the release in OpenLens |
-| `release.yml` | manual | Tag and GitHub release |
+| File                    | Trigger                                         | Purpose                                                                                              |
+| ----------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `ci.yml`                | pull request to `main` / `dev`, drafts included | Every PR check, ending with `gate`                                                                   |
+| `auto-merge.yml`        | `CI` completed                                  | Squash-merges a non-draft PR to `main` whose `gate` passed; files an issue for a failing Renovate PR |
+| `build-check.yml`       | push to `main` / `dev`                          | Build only                                                                                           |
+| `docker-validation.yml` | push to `main`, release tags                    | Docker build, Trivy, health check                                                                    |
+| `weekly-pipeline.yml`   | Sunday 03:00 UTC, manual                        | Everything, in compose mode                                                                          |
+| `openlens-release.yml`  | after Auto Merge, push, manual                  | Records the release in OpenLens                                                                      |
+| `release.yml`           | manual                                          | Tag and GitHub release                                                                               |
 
 ## Gate
 

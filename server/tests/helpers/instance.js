@@ -1,28 +1,16 @@
 // A whole instance for integration tests: the real app and real sign-in, on an
-// empty in-memory Postgres (PGlite) with every migration applied. No Docker.
-// PGlite has one role, a superuser: row level security is not covered here but
-// by test-rls.js, on a real Postgres in CI.
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+// empty in-memory database (scripts/memory-db.js). Row level security is not
+// covered here but by test-rls.js, on a real Postgres in CI.
 import { randomBytes } from 'node:crypto'
-import { PGlite } from '@electric-sql/pglite'
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
-import { drizzle } from 'drizzle-orm/pglite'
-import { migrate } from 'drizzle-orm/pglite/migrator'
 import request from 'supertest'
 import { vi } from 'vitest'
+import { startMemoryDb } from '../../../scripts/memory-db.js'
 
-const migrationsFolder = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../drizzle')
 export const PASSWORD = 'correct horse battery'
 
 /** Starts an instance with its own database and its own TASKS_ENCRYPTION_KEY. */
 export async function startInstance() {
-  const pg = await PGlite.create()
-  await migrate(drizzle(pg), { migrationsFolder })
-  const socket = new PGLiteSocketServer({ db: pg, port: 0, maxConnections: 20 })
-  await socket.start()
-
-  const url = `postgresql://postgres@${socket.getServerConn()}/postgres`
+  const { pg, url, stop } = await startMemoryDb()
   vi.stubEnv('DATABASE_URL', url)
   vi.stubEnv('ADMIN_DATABASE_URL', url)
   vi.stubEnv('TASKS_ENCRYPTION_KEY', randomBytes(32).toString('base64'))
@@ -52,8 +40,7 @@ export async function startInstance() {
     },
     async stop() {
       await closeDb()
-      await socket.stop()
-      await pg.close()
+      await stop()
     },
   }
 }
