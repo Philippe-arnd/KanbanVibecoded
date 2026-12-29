@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Settings, KeyRound, Database, Download, LogOut } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Settings, KeyRound, Database, Download, LogOut, ShieldCheck } from 'lucide-react'
 
 // The gear menu of the board header: password, data, install, sign out.
 export function SettingsMenu({ canInstall, onChangePassword, onOpenData, onInstall, onLogout }) {
@@ -72,6 +73,13 @@ export function SettingsMenu({ canInstall, onChangePassword, onOpenData, onInsta
               <Download size={18} /> <span>Install app</span>
             </button>
           )}
+          <Link
+            role="menuitem"
+            to="/privacy"
+            className="p-3 text-left hover:bg-[#89CFF0] flex items-center gap-3 border-b-2 border-black transition-colors font-medium"
+          >
+            <ShieldCheck size={18} /> <span>Privacy</span>
+          </Link>
           <button
             role="menuitem"
             onClick={item(onLogout)}

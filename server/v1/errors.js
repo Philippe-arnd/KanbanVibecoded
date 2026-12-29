@@ -38,6 +38,6 @@ export function v1Errors(err, req, res, next) {
   }
   // A failed query's message holds its parameters: only its cause is logged.
   console.error(`v1 ${req.method} ${req.path}:`, err.cause?.message ?? err.message)
-  lensCapture(err.cause ?? err, req)
+  lensCapture(err, req)
   res.status(500).json(body('internal', 'Something went wrong on our side. Try again.'))
 }

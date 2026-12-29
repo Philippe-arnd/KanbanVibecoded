@@ -7,8 +7,8 @@
 // capture key as the browser). Without them, or under tests, this is a no-op.
 //
 // Privacy: nothing here reads a request body, header or URL. Route stats keep
-// the route template (`/api/tasks/:id`); server errors carry the user id, the
-// same id the browser SDK identifies with.
+// the route template (`/api/tasks/:id`); server errors carry no user id. The
+// privacy page (client/src/Privacy.jsx) promises it (#242).
 import { OpenLens } from '@openlens-obs/node'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -34,17 +34,24 @@ const pass = (_req, _res, next) => next()
 const passError = (err, _req, _res, next) => next(err)
 
 /** First middleware: route stats, runtime health, request context. */
-export const lensRequests = () => (lens ? lens.express({ user: (req) => req.user?.id }) : pass)
+export const lensRequests = () => (lens ? lens.express() : pass)
+
+// A failed Drizzle query puts its parameters (account id, stored titles) in its
+// message: only the database's own error is reported.
+const reportable = (err) => (err?.query !== undefined && err.cause ? err.cause : err)
 
 /** Error handler, after the routes: reports the error, then hands it on. */
-export const lensErrors = () => (lens ? lens.expressErrors() : passError)
+export const lensErrors = () => {
+  if (!lens) return passError
+  const report = lens.expressErrors()
+  return (err, req, res, next) => report(reportable(err), req, res, () => next(err))
+}
 
 /** An error a route catches itself (it answers 500, so lensErrors never sees it). */
 export function lensCapture(err, req) {
   if (!lens) return
-  lens.captureException(err, {
-    ...(req.openlens || {}),
-    distinctId: req.user?.id,
+  lens.captureException(reportable(err), {
+    traceId: req.openlens?.traceId,
     route: req.route?.path ? `${req.baseUrl || ''}${req.route.path}` : undefined,
     method: req.method,
   })
