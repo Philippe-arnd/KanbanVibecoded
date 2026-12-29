@@ -40,6 +40,8 @@ KANBAN_KEY_FILE=~/kanban-key ./scripts/restore-test.sh kanban.dmp
 
 The file holds the key alone. **Take it from the copy you keep away from the server**, not from the server: that copy is what a disaster would leave you with, so it is the one to test.
 
+A backup from a managed database: add `OWNER_ROLE=<the role in ADMIN_DATABASE_URL>` in front, unless it is `postgres`.
+
 It checks that the dump loads, that row level security is there, and that every task opens with the key. It prints counts only, never a title, and exits with an error otherwise. It never touches an existing database: it starts its own, in memory, on a network without access to anything else.
 
 Do it every month, and before each new major version of Postgres. CI runs the same command on fake data at each change, including with a wrong key and a truncated dump. Real dumps and keys never go to GitHub.

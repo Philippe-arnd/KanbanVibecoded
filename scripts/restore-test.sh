@@ -12,13 +12,14 @@ dump=${1:-}
 key_file=${KANBAN_KEY_FILE:-}
 postgres_image=${POSTGRES_IMAGE:-postgres:19-alpine}
 app_role=${APP_ROLE:-kanban_app}
+owner_role=${OWNER_ROLE:-postgres}
 
 if [ ! -f "$dump" ] || [ ! -f "$key_file" ]; then
   echo "Usage: KANBAN_KEY_FILE=<file holding the key> $0 <dump made by pg_dump -Fc>" >&2
   exit 2
 fi
-if ! [[ $app_role =~ ^[a-z_][a-z0-9_]*$ ]]; then
-  echo "APP_ROLE is not a role name." >&2
+if ! [[ $app_role =~ ^[a-z_][a-z0-9_]*$ && $owner_role =~ ^[a-z_][a-z0-9_]*$ ]]; then
+  echo "APP_ROLE or OWNER_ROLE is not a role name." >&2
   exit 2
 fi
 
@@ -52,9 +53,14 @@ for _ in $(seq 60); do
 done
 [ -n "$ready" ] || { echo "RESTORE TEST FAILED: the test database did not start." >&2; exit 1; }
 
-# A dump holds no roles: without this one, pg_restore stops on its grants.
+# A dump holds no roles: without them, pg_restore stops on its grants. The owner
+# is only missing when the backup comes from a managed database.
 docker exec "$name" psql -q -U postgres -d restored -v ON_ERROR_STOP=1 \
   -c "CREATE ROLE \"$app_role\" LOGIN"
+if [ "$owner_role" != postgres ]; then
+  docker exec "$name" psql -q -U postgres -d restored -v ON_ERROR_STOP=1 \
+    -c "CREATE ROLE \"$owner_role\""
+fi
 if ! docker exec -i "$name" pg_restore -U postgres -d restored --no-owner --exit-on-error < "$dump" \
   2> "$work/errors"; then
   # The first line only: the next ones can quote the data
