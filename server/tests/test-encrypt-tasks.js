@@ -1,9 +1,10 @@
 // Integration test (node:test, real Postgres, run in CI with test-rls.js):
 // server/db/encrypt-tasks.js encrypts values still in clear and keeps a backup;
+// so it does when the admin role is not a superuser (managed databases);
 // server/db/migrate.js is idempotent on a database that already has the tables.
 import { describe, it, before, after } from 'node:test'
 import assert from 'node:assert'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
@@ -46,7 +47,6 @@ describe('encrypt-tasks.js and migrate.js', () => {
     await admin.query('DELETE FROM tasks WHERE user_id = $1', [USER])
     await admin.query('DELETE FROM "user" WHERE id = $1', [USER])
     await admin.query('DROP TABLE IF EXISTS tasks_backup_pre_v1')
-    await admin.end()
   })
 
   it('migrate.js is a no-op on an up-to-date database', () => {
@@ -88,5 +88,87 @@ describe('encrypt-tasks.js and migrate.js', () => {
 
   it('is idempotent', () => {
     assert.match(runScript('server/db/encrypt-tasks.js'), /all already encrypted/)
+  })
+})
+
+// What many managed databases give: a role that may create roles and owns its
+// database, but is neither superuser nor BYPASSRLS.
+describe('managed database: the admin role cannot bypass RLS', () => {
+  const DB = 'kanban_managed'
+  const url = (role) => {
+    const u = new URL(process.env.ADMIN_DATABASE_URL)
+    Object.assign(u, { username: role, password: 'managed-pw', pathname: `/${DB}` })
+    return u.href
+  }
+  const drop = async () => {
+    await admin.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`)
+    await admin.query('DROP ROLE IF EXISTS managed_app')
+    await admin.query('DROP ROLE IF EXISTS managed_owner')
+  }
+  const run = (file, extra = {}) => {
+    const urls = { DATABASE_URL: url('managed_app'), ADMIN_DATABASE_URL: url('managed_owner') }
+    const r = spawnSync('node', [path.join(root, file)], {
+      env: { ...env, ...urls, ...extra },
+      cwd: root,
+      encoding: 'utf8',
+    })
+    return { code: r.status, out: r.stdout + r.stderr }
+  }
+  const succeed = (file) => {
+    const { code, out } = run(file)
+    assert.strictEqual(code, 0, out)
+    return out
+  }
+  let owner
+  let app
+
+  before(async () => {
+    await drop()
+    await admin.query(`CREATE ROLE managed_owner LOGIN CREATEROLE PASSWORD 'managed-pw'`)
+    await admin.query(`CREATE DATABASE ${DB} OWNER managed_owner`)
+    owner = new pg.Pool({ connectionString: url('managed_owner') })
+    app = new pg.Pool({ connectionString: url('managed_app') })
+  })
+
+  after(async () => {
+    await owner?.end()
+    await app?.end()
+    await drop()
+    await admin.end()
+  })
+
+  it('starts, and encrypts what is in clear', async () => {
+    succeed('server/db/migrate.js')
+    assert.match(succeed('server/db/apply-rls.js'), /owner exempted/)
+    await owner.query(
+      `INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+       VALUES ('m', 'M', 'm@example.com', true, now(), now())`
+    )
+    await owner.query(`INSERT INTO tasks (title, user_id, position) VALUES ('in clear', 'm', 1)`)
+    assert.match(succeed('server/db/encrypt-tasks.js'), /1\/1 tasks re-encrypted/)
+    const { rows } = await owner.query('SELECT title FROM tasks')
+    assert.ok(rows[0].title.startsWith('v1:'))
+  })
+
+  it('still isolates the app role, and hides the backup from it', async () => {
+    succeed('server/db/apply-rls.js') // as on the next start: grants cover the backup too
+    assert.strictEqual((await app.query('SELECT * FROM tasks')).rowCount, 0)
+    assert.strictEqual((await app.query('SELECT * FROM tasks_backup_pre_v1')).rowCount, 0)
+  })
+
+  it('refuses the wrong key', () => {
+    const { code, out } = run('server/db/encrypt-tasks.js', {
+      TASKS_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString('base64'),
+    })
+    assert.strictEqual(code, 1)
+    assert.match(out, /wrong key/)
+  })
+
+  it('refuses a single role for both connections, rather than checking nothing', () => {
+    const single = { DATABASE_URL: url('managed_owner') }
+    assert.strictEqual(run('server/db/apply-rls.js', single).code, 0)
+    const { code, out } = run('server/db/encrypt-tasks.js', single)
+    assert.strictEqual(code, 1)
+    assert.match(out, /cannot read the tasks/)
   })
 })

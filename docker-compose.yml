@@ -1,6 +1,5 @@
-# Local full stack, self-hosting (docs/self-hosting.md) and CI. Our own production (Coolify) builds the Dockerfile as a
-# single app (rolling updates, zero downtime) against a standalone Coolify
-# Postgres with scheduled backups: see "Deployment (Coolify)" in CLAUDE.md.
+# App and database on one machine: self-hosting (docs/self-hosting.md), local full
+# stack and CI. On a platform, or with your own Postgres, use the Dockerfile alone.
 services:
   app:
     build:
@@ -18,7 +17,7 @@ services:
       - 'DATABASE_URL=${DATABASE_URL:-postgresql://kanban_app:${APP_DB_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-kanban_prod}}'
       - 'ADMIN_DATABASE_URL=${ADMIN_DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-kanban_prod}}'
       # Task encryption at rest (server/crypto.js): 32 bytes, base64. Losing it
-      # loses every task: keep a copy outside Coolify.
+      # loses every task: keep a copy outside the server.
       - 'TASKS_ENCRYPTION_KEY=${TASKS_ENCRYPTION_KEY}'
       - 'BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}'
       - 'BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:3000}'
@@ -27,8 +26,8 @@ services:
       - 'SMTP_USER=${SMTP_USER:-}'
       - 'SMTP_PASSWORD=${SMTP_PASSWORD:-}'
       - 'EMAIL_FROM=${EMAIL_FROM:-}'
-      - 'TEST_USER_EMAIL=${TEST_USER_EMAIL:-}'
-      - 'TEST_USER_PWD=${TEST_USER_PWD:-}'
+      - 'FIRST_USER_EMAIL=${FIRST_USER_EMAIL:-${TEST_USER_EMAIL:-}}'
+      - 'FIRST_USER_PASSWORD=${FIRST_USER_PASSWORD:-${TEST_USER_PWD:-}}'
       # OpenLens server SDK (server/openlens.js): defaults to the browser's host and key
       - 'OPENLENS_HOST=${OPENLENS_HOST:-${VITE_OPENLENS_HOST:-}}'
       - 'OPENLENS_KEY=${OPENLENS_KEY:-${VITE_OPENLENS_KEY:-}}'
@@ -37,7 +36,7 @@ services:
       postgres:
         condition: service_healthy
     # The server drains 10 s on SIGTERM (server/lifecycle.js); compose's default 10 s
-    # grace would SIGKILL it before it closes. Same 30 s as Coolify.
+    # grace would SIGKILL it before it closes. 30 s covers it.
     stop_grace_period: 30s
     healthcheck:
       test:

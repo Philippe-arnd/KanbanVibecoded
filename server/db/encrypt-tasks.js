@@ -25,6 +25,18 @@ async function run() {
     process.exit(0)
   }
 
+  // Under RLS the admin role would see no task, and both checks below would pass
+  // on an empty list (apply-rls.js, letOwnerRead).
+  const { rows: rls } = await adminDb.execute(sql`SELECT row_security_active('tasks') AS blind`)
+  if (rls[0].blind) {
+    console.error(
+      '[encrypt] The role of ADMIN_DATABASE_URL cannot read the tasks: row level security applies to it. ' +
+        'Use a separate, restricted role in DATABASE_URL, and the owner of the tables in ADMIN_DATABASE_URL. ' +
+        'See docs/self-hosting.md, "A managed database".'
+    )
+    process.exit(1)
+  }
+
   const { rows } = await adminDb.execute(
     sql`SELECT id, user_id, title, subtasks FROM tasks ORDER BY id`
   )
@@ -59,11 +71,10 @@ async function run() {
     await tx.execute(
       sql`CREATE TABLE IF NOT EXISTS tasks_backup_pre_v1 AS TABLE tasks WITH NO DATA`
     )
-    // It holds titles in clear: RLS on with no policy, so only the admin role
-    // (owner, superuser) reads it, not DATABASE_URL's role, which apply-rls.js
+    // It holds titles in clear: RLS on with no policy, so only its owner
+    // (the admin role) reads it, not DATABASE_URL's role, which apply-rls.js
     // grants on every table.
     await tx.execute(sql`ALTER TABLE tasks_backup_pre_v1 ENABLE ROW LEVEL SECURITY`)
-    await tx.execute(sql`ALTER TABLE tasks_backup_pre_v1 FORCE ROW LEVEL SECURITY`)
     // Only rows not saved yet: a second partial run keeps the first copy.
     await tx.execute(sql`
       INSERT INTO tasks_backup_pre_v1

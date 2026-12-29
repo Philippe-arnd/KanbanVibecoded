@@ -1,6 +1,8 @@
 # Host it yourself
 
-You need a machine with Docker (Compose 2.24 or later), `git` and `openssl`. No mail server, no account anywhere. CI follows this page from a clean clone, so it works as written.
+You need a machine with Docker (Compose 2.24 or later), `git` and `openssl`. No mail server, no account anywhere. CI follows the Compose steps from a clean clone, so they work as written.
+
+No machine of your own, or a Postgres already? Go to [On a platform, or with your own Postgres](#on-a-platform-or-with-your-own-postgres).
 
 ## 1. Start
 
@@ -31,6 +33,41 @@ kanban.example.org {
 ```
 
 `BETTER_AUTH_URL` in `.env` must be the exact address people type, with `https://`. After a change: `docker compose up -d`.
+
+## On a platform, or with your own Postgres
+
+Anything that builds a `Dockerfile` and keeps a container running will do: Coolify (what runs our own instance), Dokploy, CapRover, Railway, Render, Fly.io, plain `docker run`… The container keeps nothing on its disk: everything is in Postgres.
+
+| Setting           | Value                                                                                                    |
+| ----------------- | -------------------------------------------------------------------------------------------------------- |
+| Build             | The `Dockerfile` at the root, no argument needed                                                         |
+| Port              | `3000`, or what `SERVER_PORT` or `PORT` says                                                             |
+| Health check      | `GET /api/health`: 200 once the app and its database answer. Host `127.0.0.1`, not `localhost`, if asked |
+| Time to stop      | 30 seconds after `SIGTERM`: the app finishes the requests in flight                                      |
+| Proxy             | HTTPS, and one proxy in front of the app                                                                 |
+| Copies of the app | One. Two at the same time during an update is fine                                                       |
+| Database          | Postgres 19 is what we test and run                                                                      |
+
+And these variables, all required:
+
+| Variable               | Value                                                                                        |
+| ---------------------- | -------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`         | `postgresql://kanban_app:<a new password>@<host>:5432/<database>`: the app's restricted role |
+| `ADMIN_DATABASE_URL`   | Same host and database, with the role that owns the database: migrations                     |
+| `BETTER_AUTH_URL`      | The exact address people type, with `https://`                                               |
+| `BETTER_AUTH_SECRET`   | `openssl rand -hex 32`                                                                       |
+| `TASKS_ENCRYPTION_KEY` | `openssl rand -base64 32`. **Keep a copy elsewhere**: nothing can be read without it         |
+
+You do not create the `kanban_app` role: the first start does, with the password in `DATABASE_URL`. If a setting is missing or wrong, the app stops at once and its log lists all of them.
+
+**First account.** With a terminal in the container: `node scripts/create-user.js you@example.org`. Without one: set `FIRST_USER_EMAIL` and `FIRST_USER_PASSWORD` (8 characters or more), start, sign in, change the password, then remove both variables.
+
+### A managed database
+
+- The role in `ADMIN_DATABASE_URL` must own the database and be allowed to create roles. It does not need to be a superuser. If it cannot create roles, create `kanban_app` yourself (`LOGIN`, with a password), then start.
+- Two different roles are needed. With the same one in both variables, the app refuses to start, unless that role is a superuser: row level security then protects nothing.
+- TLS: add `?sslmode=verify-full` to both addresses. If your provider signs with its own authority, put its certificate in the container and add `&sslrootcert=/path/to/ca.pem`.
+- Use the direct address for `ADMIN_DATABASE_URL`, not a connection pooler. Both must name the same host for the role to be created for you; otherwise, create it yourself.
 
 ## Email
 

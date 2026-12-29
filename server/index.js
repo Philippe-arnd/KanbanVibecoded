@@ -35,18 +35,18 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
 const app = express()
-// One proxy hop (Coolify's Traefik) sits in front: req.ip is the address it saw,
+// One proxy hop (the HTTPS reverse proxy) sits in front: req.ip is the address it saw,
 // not a client-supplied X-Forwarded-For entry.
 app.set('trust proxy', 1)
 app.disable('x-powered-by')
 // While draining (SIGTERM), close each connection after its response so no
-// idle keep-alive socket from Traefik is cut under a request at close time.
+// idle keep-alive socket from the proxy is cut under a request at close time.
 app.use(trackInflight)
 app.use((req, res, next) => {
   if (isDraining()) res.set('Connection', 'close')
   next()
 })
-const port = process.env.SERVER_PORT || 3000
+const port = process.env.SERVER_PORT || process.env.PORT || 3000
 const isProduction = process.env.NODE_ENV === 'production'
 
 // OpenLens route stats and runtime health: first, so every request counts
@@ -130,7 +130,7 @@ app.use(
 )
 
 // API request log (the health probe and static files are left out: OpenLens
-// has their stats, and they drowned the Coolify logs).
+// has their stats, and they drowned the logs).
 app.use('/api', (req, res, next) => {
   if (req.path !== '/health')
     console.log(`${new Date().toISOString()} - ${req.method} /api${req.path}`)
@@ -146,8 +146,7 @@ app.all('/mcp', ...mcp(isAllowedOrigin), v1Errors)
 // 200 subtasks of up to 4000 characters, JSON-escaped).
 app.use(express.json({ limit: '4mb' }))
 
-// Healthcheck for Coolify
-// Docker HEALTHCHECK and Coolify's rolling update both wait on this: it checks
+// Docker's HEALTHCHECK and rolling updates both wait on this: it checks
 // the database through the app's own connection, so a new container with a
 // wrong DATABASE_URL never takes over from a working one. Unit tests have no
 // database, so the ping is skipped under NODE_ENV=test.
@@ -385,15 +384,15 @@ if (process.env.NODE_ENV !== 'test') {
     void uploadSourcemaps(path.join(__dirname, '../sourcemaps'))
   })
 
-  // Node's default keep-alive (5 s) is shorter than Traefik's idle timeout (90 s):
-  // Traefik would reuse a socket Node just closed and answer 502.
+  // Node's default keep-alive (5 s) is shorter than a proxy's idle timeout (90 s for Traefik):
+  // the proxy would reuse a socket Node just closed and answer 502.
   server.keepAliveTimeout = 95_000
   server.headersTimeout = 96_000
 
-  // Graceful shutdown: Coolify sends SIGTERM on each redeploy. Keep serving
-  // while Traefik still routes here (server/lifecycle.js), wait for the requests
+  // Graceful shutdown: the platform sends SIGTERM on each redeploy. Keep serving
+  // while the proxy still routes here (server/lifecycle.js), wait for the requests
   // in flight, flush OpenLens and exit. The listener stays open until the
-  // process exits: closing it earlier refuses requests Traefik still sends.
+  // process exits: closing it earlier refuses requests the proxy still sends.
   // Ctrl-C (SIGINT, local dev) skips the drain; a second signal exits at once.
   let stopping = false
   const shutdown = (signal) => {

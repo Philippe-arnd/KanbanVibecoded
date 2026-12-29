@@ -115,17 +115,20 @@ Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and 
 
 ## Key Environment Variables
 
-| Variable                            | Purpose                                     |
-| ----------------------------------- | ------------------------------------------- |
-| `DATABASE_URL`                      | Standard user DB connection (RLS enforced)  |
-| `ADMIN_DATABASE_URL`                | Admin DB connection (migrations, RLS setup) |
-| `BETTER_AUTH_SECRET`                | Auth secret                                 |
-| `BETTER_AUTH_URL`                   | App URL (affects cookie domain)             |
-| `TASKS_ENCRYPTION_KEY`              | Task encryption at rest (32 bytes, base64)  |
-| `SMTP_*`                            | Email delivery (Nodemailer)                 |
-| `TEST_USER_EMAIL` / `TEST_USER_PWD` | Seed user for Docker startup                |
+| Variable                         | Purpose                                                      |
+| -------------------------------- | ------------------------------------------------------------ |
+| `DATABASE_URL`                   | Standard user DB connection (RLS enforced)                   |
+| `ADMIN_DATABASE_URL`             | Admin DB connection (migrations, RLS setup)                  |
+| `BETTER_AUTH_SECRET`             | Auth secret                                                  |
+| `BETTER_AUTH_URL`                | App URL (affects cookie domain)                              |
+| `TASKS_ENCRYPTION_KEY`           | Task encryption at rest (32 bytes, base64)                   |
+| `SMTP_*`                         | Email delivery (Nodemailer)                                  |
+| `FIRST_USER_EMAIL` / `_PASSWORD` | First account, made at start (was `TEST_USER_*`, still read) |
+| `SERVER_PORT`, else `PORT`       | Port of the server (3000)                                    |
 
-## Deployment (Coolify)
+## Deployment
+
+The README and `docs/` stay generic: any Docker host. What follows is the maintainer's own instance, on Coolify.
 
 - **Production is a Dockerfile app, not docker-compose** (since 2026-12-19): Coolify builds `Dockerfile`, waits for `/api/health` on the new container, switches Traefik to it, then stops the old one (rolling update, zero downtime). Every merge to `main` deploys this way. `docker-compose.yml` is for local dev and the CI compose job only; Coolify does no rolling updates for compose apps.
 - **The database is a standalone Coolify Postgres** (`kanban-postgres-19`, Postgres 19 since 2026-12-19, internal only) with daily backups (03:17 UTC, kept locally and on the Scaleway S3 bucket). `DATABASE_URL` uses the `kanban_app` role (no superuser, no BYPASSRLS, so RLS applies); `ADMIN_DATABASE_URL` uses `postgres` (migrations, RLS policies, seed). `/api/health` runs `SELECT 1` through the app's own pool (503 on failure, skipped under `NODE_ENV=test`), so a container with a broken `DATABASE_URL` never passes the rolling update. At boot `apply-rls.js` grants DML on `public` to the `DATABASE_URL` role and warns if that role bypasses RLS. The Postgres major is pinned to the same version in `docker-compose.yml` (dev) and in Coolify (prod); Renovate never bumps it (`renovate.json`): upgrade both together by hand, with a dump/restore. How 17 → 19 was done (2026-12-19): create a new Coolify Postgres with the new image and the same `postgres` password, create `kanban_app` with the `DATABASE_URL` password, take a fresh backup of the old database and import it (Import backup, server path), compare row counts, point `DATABASE_URL` / `ADMIN_DATABASE_URL` at the new host and redeploy (rolling), add the backup schedule, stop the old database (kept a few days, then deleted).
@@ -134,10 +137,10 @@ Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and 
 - **Migrations must stay backward-compatible (expand/contract)**: during a rolling update the old container still serves traffic on the migrated schema for a few seconds. Add columns/tables (nullable or with a default) in one release and start using them; drop or rename only in a later release, once no running code reads them. Never rename or drop a column in the same change that stops using it.
 - **Self-hosting** (`docs/self-hosting.md`): `scripts/setup.sh` writes `.env`, `docker-compose.selfhost.yml` opens the port on 127.0.0.1. The CI job `self-host` (`.github/scripts/self-host.sh`) follows the guide and the restore guide step by step: change them together. No domain, sender or account of ours as a default.
 - **Never add host port mappings** to `docker-compose.yml`: they go in `docker-compose.selfhost.yml` or a local `docker-compose.override.yml`.
-- `apply-rls.js` creates the `DATABASE_URL` role when it is missing (first start, restored dump).
+- `apply-rls.js` creates the `DATABASE_URL` role when it is missing (first start, restored dump). When the admin role cannot bypass RLS (managed Postgres), it lifts `FORCE` so that the owner sees every row; `encrypt-tasks.js` refuses to start if it still cannot. Tested in `test-encrypt-tasks.js`.
 - All FQDNs must use `https://` — Better Auth requires HTTPS for secure session cookies in production.
 - Express is configured with `app.set('trust proxy', 1)` (one hop: Traefik) to correctly detect HTTPS behind Coolify's reverse proxy.
-- Docker entrypoint runs: migrations (`migrate.js`) → apply RLS and app-role grants → encrypt any task still in clear (`encrypt-tasks.js`) → seed user → start server (`exec`, so Node gets SIGTERM). On SIGTERM the server keeps serving for `SHUTDOWN_DRAIN_MS` (10 s) with `Connection: close` (`/api/health` stays 200: Traefik ignores it and uptime probes would count a 503 as downtime), because Traefik routes to the old container until Docker reports it dead; then it waits for the requests in flight (≤ 8 s), flushes OpenLens (≤ 2 s) and exits (`server/lifecycle.js`). The listener stays open until the process exits: closing it earlier refuses requests Traefik still sends (502). `SHUTDOWN_DRAIN_MS` is capped at 15 s and an invalid value falls back to 10 s; Coolify kills the container 30 s after SIGTERM (compose: `stop_grace_period: 30s`). `keepAliveTimeout` is 95 s, above Traefik's 90 s idle timeout, so Traefik never reuses a socket Node just closed. The seed is skipped when `TEST_USER_EMAIL` / `TEST_USER_PWD` are unset (no default credentials).
+- Docker entrypoint runs: settings check (`server/config-check.js`: a new required variable goes there) → migrations (`migrate.js`) → apply RLS and app-role grants → encrypt any task still in clear (`encrypt-tasks.js`) → seed user → start server (`exec`, so Node gets SIGTERM). On SIGTERM the server keeps serving for `SHUTDOWN_DRAIN_MS` (10 s) with `Connection: close` (`/api/health` stays 200: Traefik ignores it and uptime probes would count a 503 as downtime), because Traefik routes to the old container until Docker reports it dead; then it waits for the requests in flight (≤ 8 s), flushes OpenLens (≤ 2 s) and exits (`server/lifecycle.js`). The listener stays open until the process exits: closing it earlier refuses requests Traefik still sends (502). `SHUTDOWN_DRAIN_MS` is capped at 15 s and an invalid value falls back to 10 s; Coolify kills the container 30 s after SIGTERM (compose: `stop_grace_period: 30s`). `keepAliveTimeout` is 95 s, above Traefik's 90 s idle timeout, so Traefik never reuses a socket Node just closed. The first account is skipped when `FIRST_USER_EMAIL` / `FIRST_USER_PASSWORD` are unset (no default credentials).
 - Coolify's health check host is `127.0.0.1`, not `localhost`: the image has only BusyBox wget, which resolves `localhost` to `::1` while the server listens on IPv4 (a deploy failed on it, 2026-12-19).
 - The image sets `NODE_ENV=production`: better-auth's rate limiting is on, CORS no longer accepts the Vite dev origins, and HSTS is sent.
 

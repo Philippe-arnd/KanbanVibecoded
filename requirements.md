@@ -104,7 +104,7 @@ The application must allow separating life contexts.
 - **Language**: JavaScript (JSX)
 - **Styles**: Tailwind CSS 4
 - **Backend**: Node.js, Express 5, PostgreSQL (Drizzle ORM, RLS), Better Auth
-- **Hosting**: Coolify (Dockerfile app + standalone Postgres)
+- **Hosting**: any Docker host: Compose, or the Dockerfile with a separate Postgres
 - **Key Libraries**:
   - `@dnd-kit` (Drag & Drop)
   - `lucide-react` (Icons)

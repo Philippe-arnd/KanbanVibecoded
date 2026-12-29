@@ -26,9 +26,9 @@ docker compose exec -T postgres pg_restore -U postgres -d kanban_prod --exit-on-
 
 Do this into an empty database only. If step 3 fails halfway, remove the volume (`docker compose down -v` **deletes this machine's database**) and start again from step 2.
 
-### The maintainer's instance
+### Without Compose
 
-It runs on Coolify, not with Compose: create a Postgres 19 database, create the role `kanban_app` with the password found in `DATABASE_URL`, use Import backup, point `DATABASE_URL` and `ADMIN_DATABASE_URL` at it, redeploy. Details in `CLAUDE.md`, Deployment.
+On a platform or a managed Postgres, the steps are the same: create an empty database of the same major version, create the role `kanban_app` with the password found in `DATABASE_URL`, load the dump with `pg_restore` or your platform's import, point `DATABASE_URL` and `ADMIN_DATABASE_URL` at it, redeploy.
 
 ## Test a backup
 
