@@ -24,7 +24,11 @@ const transporter = createTransport({
   },
 })
 
-const FROM = process.env.EMAIL_FROM || 'Contact <noreply@contact.philapps.com>'
+const baseURL = process.env.BETTER_AUTH_URL || process.env.BETTER_AUTH_BASE_URL
+// Default sender: this instance's own domain
+const FROM =
+  process.env.EMAIL_FROM ||
+  `Kanban <noreply@${URL.canParse(baseURL) ? new URL(baseURL).hostname : 'localhost'}>`
 
 // Templates are read once at start, not on every email.
 const template = (name) => fs.readFileSync(path.join(__dirname, 'db', name), 'utf-8')
@@ -38,6 +42,10 @@ const escapeHtml = (s) =>
   s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 async function sendLinkEmail({ to, subject, text, html, url }) {
+  if (!process.env.SMTP_HOST) {
+    console.warn(`"${subject}" not sent: no SMTP_HOST. Use scripts/create-user.js instead.`)
+    return
+  }
   try {
     await transporter.sendMail({
       from: FROM,
@@ -55,7 +63,7 @@ export const auth = betterAuth({
   database: drizzleAdapter(db, {
     provider: 'pg',
   }),
-  baseURL: process.env.BETTER_AUTH_URL || process.env.BETTER_AUTH_BASE_URL,
+  baseURL,
   plugins: [
     // Personal access tokens. Never set enableSessionForAPIKeys: a token must
     // not act as a session, or it could reach /api/auth and create tokens.

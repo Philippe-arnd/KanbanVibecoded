@@ -3,7 +3,7 @@
 Jobs live in [reusable-workflow-vibecoded](https://github.com/Philippe-arnd/reusable-workflow-vibecoded), called at `@v1`. No workflow deploys: Coolify builds the `Dockerfile` on every merge to `main`.
 
 ```
-PR → CI (pr-validation, security-performance, dependency-review, docker-validation) → gate → Auto Merge → main
+PR → CI (pr-validation, security-performance, dependency-review, api-contract, docker-validation, self-host) → gate → Auto Merge → main
 ```
 
 | File                    | Trigger                                         | Purpose                                                                                              |
@@ -21,5 +21,7 @@ PR → CI (pr-validation, security-performance, dependency-review, docker-valida
 `gate` fails if any other job of `ci.yml` failed or was cancelled; skipped jobs pass. **A new job must be added to `gate.needs`**, or auto-merge ignores it.
 
 The Docker job of a PR only runs when `Dockerfile`, a compose file, `.dockerignore` or `ci.yml` changes. Its `postgres-image` is the production major: upgrade production, `docker-compose.yml` and this input together.
+
+The `self-host` job starts the app from a clean clone as `docs/self-hosting.md` says, then loses the server and restores it as `docs/restore.md` says. It runs when the server, the scripts, the dependencies or the Docker files change.
 
 A PR labelled `needs-manual-migration` is never auto-merged.
