@@ -1,18 +1,28 @@
 # Host it yourself
 
-You need a machine with Docker (Compose 2.24 or later), `git` and `openssl`. No mail server, no account anywhere. CI follows the Compose steps from a clean clone, so they work as written.
+You need a machine with Docker (Compose 2.24 or later) and `openssl`. No mail server, no account anywhere, nothing to build. CI follows the Compose steps in an empty folder, so they work as written.
 
 No machine of your own, or a Postgres already? Go to [On a platform, or with your own Postgres](#on-a-platform-or-with-your-own-postgres).
 
 ## 1. Start
 
 ```bash
-git clone https://github.com/Philippe-arnd/KanbanVibecoded.git && cd KanbanVibecoded
-./scripts/setup.sh                 # or: ./scripts/setup.sh https://kanban.example.org
-docker compose up -d --build --wait
+mkdir kanban && cd kanban
+curl -fsSL https://github.com/Philippe-arnd/KanbanVibecoded/releases/latest/download/kanban-selfhost.tar.gz | tar -xz
+./scripts/setup.sh
+docker compose up -d --wait
+```
+
+That `setup.sh` is for this machine only, on http://localhost:3000. For a real address, give it, with one of these:
+
+```bash
+./scripts/setup.sh https://kanban.example.org --with-https   # nothing else uses ports 80 and 443
+./scripts/setup.sh https://kanban.example.org                # you already have a reverse proxy
 ```
 
 `setup.sh` writes `.env` with fresh secrets. **Copy that file somewhere away from this machine now.** Without its `TASKS_ENCRYPTION_KEY`, neither your tasks nor your backups can be read, by anyone.
+
+The image is `ghcr.io/philippe-arnd/kanbanvibecoded`, for amd64 and arm64 (ARM servers, Raspberry Pi with a 64-bit system). To build it yourself instead, clone the repository, run the same `setup.sh` in it, then `docker compose up -d --build --wait`.
 
 ## 2. Create your account
 
@@ -24,7 +34,9 @@ It prints a password, once. Open http://localhost:3000, sign in, and change it i
 
 ## 3. Open it to your other devices
 
-The app only answers on `127.0.0.1`, port `KANBAN_PORT`. To reach it from elsewhere, put a reverse proxy that handles HTTPS in front, on the same machine. With Caddy, this is the whole configuration:
+**With `--with-https`**, there is nothing more to do: point the domain name at the machine and open ports 80 and 443. A Caddy container gets the certificate and renews it.
+
+**With your own proxy**, on the same machine: the app only answers on `127.0.0.1`, port `KANBAN_PORT`. Send it the traffic. In a Caddyfile, for instance:
 
 ```
 kanban.example.org {
@@ -32,21 +44,21 @@ kanban.example.org {
 }
 ```
 
-`BETTER_AUTH_URL` in `.env` must be the exact address people type, with `https://`. After a change: `docker compose up -d`.
+`BETTER_AUTH_URL` in `.env` must be the exact address people type, with `https://`. After a change: `docker compose up -d`. To add the Caddy container later, append `:docker-compose.caddy.yml` to `COMPOSE_FILE` in `.env`.
 
 ## On a platform, or with your own Postgres
 
-Anything that builds a `Dockerfile` and keeps a container running will do: Coolify (what runs our own instance), Dokploy, CapRover, Railway, Render, Fly.io, plain `docker run`… The container keeps nothing on its disk: everything is in Postgres.
+Anything that runs an image, or builds a `Dockerfile`, will do: Coolify (what runs our own instance), Dokploy, CapRover, Railway, Render, Fly.io, plain `docker run`… The container keeps nothing on its disk: everything is in Postgres.
 
-| Setting           | Value                                                                                                    |
-| ----------------- | -------------------------------------------------------------------------------------------------------- |
-| Build             | The `Dockerfile` at the root, no argument needed                                                         |
-| Port              | `3000`, or what `SERVER_PORT` or `PORT` says                                                             |
-| Health check      | `GET /api/health`: 200 once the app and its database answer. Host `127.0.0.1`, not `localhost`, if asked |
-| Time to stop      | 30 seconds after `SIGTERM`: the app finishes the requests in flight                                      |
-| Proxy             | HTTPS, and one proxy in front of the app                                                                 |
-| Copies of the app | One. Two at the same time during an update is fine                                                       |
-| Database          | Postgres 19 is what we test and run                                                                      |
+| Setting           | Value                                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Image             | `ghcr.io/philippe-arnd/kanbanvibecoded:latest` (or a release such as `:2026.12.30`), or build the `Dockerfile` at the root |
+| Port              | `3000`, or what `SERVER_PORT` or `PORT` says                                                                               |
+| Health check      | `GET /api/health`: 200 once the app and its database answer. Host `127.0.0.1`, not `localhost`, if asked                   |
+| Time to stop      | 30 seconds after `SIGTERM`: the app finishes the requests in flight                                                        |
+| Proxy             | HTTPS, and one proxy in front of the app                                                                                   |
+| Copies of the app | One. Two at the same time during an update is fine                                                                         |
+| Database          | Postgres 19 is what we test and run                                                                                        |
 
 And these variables, all required:
 
@@ -90,9 +102,11 @@ Each person can also keep [a readable copy of their own board](mirror.md), witho
 Read the [release notes](https://github.com/Philippe-arnd/KanbanVibecoded/releases), back up, then:
 
 ```bash
-git pull
-docker compose up -d --build --wait
+docker compose pull
+docker compose up -d --wait
 ```
+
+To stay on a release, or go back to `latest`, change `KANBAN_VERSION` in `.env`. If the release notes say that the Compose files changed, run the `curl` line of step 1 again in the same folder: it leaves your `.env` alone. In a clone: `git pull`, then `docker compose up -d --build --wait`.
 
 The database is migrated at start. A new major version of Postgres is the exception: the release notes say so, and you go through a backup and a restore.
 

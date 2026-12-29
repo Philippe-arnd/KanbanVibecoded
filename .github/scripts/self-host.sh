@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # CI: someone outside our infrastructure hosts the app, then loses the server.
 # Follows docs/self-hosting.md and docs/restore.md; keep them in step.
+#
+# Works on the archive of a release, in an empty folder. The image is the one of
+# this commit, under the published name: built here, or given in TEST_IMAGE.
 set -euo pipefail
 api=http://localhost:3000
 work=$(mktemp -d)
+published=ghcr.io/philippe-arnd/kanbanvibecoded:latest
 finish() {
   local rc=$?
   if [ "$rc" -ne 0 ]; then docker compose logs --tail 80 || true; fi
@@ -12,10 +16,19 @@ finish() {
 }
 trap finish EXIT
 
+echo '::group::Image and archive'
+if [ -n "${TEST_IMAGE:-}" ]; then docker tag "$TEST_IMAGE" "$published"; else docker build -t "$published" .; fi
+mirror=$PWD/scripts/kanban-mirror.mjs
+./scripts/bundle.sh "$work/kanban-selfhost.tar.gz"
+mkdir "$work/kanban" && cd "$work/kanban"
+tar -xzf "$work/kanban-selfhost.tar.gz"
+echo '::endgroup::'
+
 echo '::group::Set up and start'
+if ./scripts/setup.sh http://localhost:3000 --with-https 2> /dev/null; then echo 'HTTPS on http://'; exit 1; fi
 ./scripts/setup.sh
 if ./scripts/setup.sh 2> /dev/null; then echo 'setup.sh overwrote .env'; exit 1; fi
-docker compose up -d --build --wait
+docker compose up -d --wait
 echo '::endgroup::'
 
 echo 'Row level security applies to the app role'
@@ -48,7 +61,7 @@ curl -fsS -b "$work/cookies" -H 'Content-Type: application/json' --data-binary @
   "$api/api/v1/import" | jq -e '.added == 1' > /dev/null
 token=$(curl -fsS -b "$work/cookies" -H 'Content-Type: application/json' \
   -d '{"name":"ci","access":"read","expiresInDays":1}' "$api/api/v1/tokens" | jq -r .token)
-KANBAN_URL=$api KANBAN_TOKEN=$token KANBAN_DIR="$work/mirror" node scripts/kanban-mirror.mjs
+KANBAN_URL=$api KANBAN_TOKEN=$token KANBAN_DIR="$work/mirror" node "$mirror"
 jq -e --slurpfile given "$work/board.json" '.tasks == $given[0].tasks' "$work/mirror/board.json" > /dev/null
 
 echo 'A forgotten password'
@@ -93,3 +106,24 @@ docker compose up -d --wait
 curl -fsS -H "Authorization: Bearer $token" "$api/api/v1/tasks" |
   jq -e '.items[0].title == "From elsewhere é 🥖"' > /dev/null
 echo 'Everything is back.'
+
+echo 'On a bare server: the HTTPS proxy comes with it'
+docker compose down -v > /dev/null 2>&1
+rm .env
+# Caddy signs *.localhost itself: no real certificate asked from here
+./scripts/setup.sh https://kanban.localhost --with-https
+echo 'FIRST_USER_EMAIL=me@example.org' >> .env
+echo "FIRST_USER_PASSWORD=$password" >> .env
+docker compose up -d --wait
+through_caddy=(--resolve kanban.localhost:443:127.0.0.1 --resolve kanban.localhost:80:127.0.0.1)
+curl -fsSk --retry 10 --retry-all-errors --retry-delay 1 "${through_caddy[@]}" \
+  https://kanban.localhost/api/health > /dev/null
+curl -sS -o /dev/null -w '%{redirect_url}' "${through_caddy[@]}" http://kanban.localhost/ |
+  grep -q '^https://kanban.localhost'
+# The first account, made without a terminal, signs in with a secure cookie
+curl -fsSk -o /dev/null -D "$work/headers" "${through_caddy[@]}" \
+  -H 'Content-Type: application/json' -H 'Origin: https://kanban.localhost' \
+  -d "{\"email\":\"me@example.org\",\"password\":\"$password\"}" \
+  https://kanban.localhost/api/auth/sign-in/email
+grep -qi '^set-cookie: __Secure-.*Secure' "$work/headers"
+echo 'Signed in over HTTPS.'

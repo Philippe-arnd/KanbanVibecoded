@@ -1,0 +1,30 @@
+# Added to docker-compose.yml by `scripts/setup.sh https://... --with-https`: a
+# Caddy in front of the app, which gets and renews the certificate by itself.
+# It needs ports 80 and 443. See docs/self-hosting.md.
+services:
+  caddy:
+    image: 'caddy:2-alpine'
+    restart: always
+    command:
+      - caddy
+      - reverse-proxy
+      - '--from'
+      - '${BETTER_AUTH_URL}'
+      - '--to'
+      - 'app:3000'
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      # The certificates: without them, Caddy asks for new ones at each start,
+      # and the authority limits how many it gives.
+      - 'caddy_data:/data'
+      - 'caddy_config:/config'
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  caddy_data: null
+  caddy_config: null

@@ -1,0 +1,6 @@
+# Added to docker-compose.yml by scripts/setup.sh when there is no source here:
+# runs the published image instead of building one. See docs/self-hosting.md.
+services:
+  app:
+    build: !reset null
+    image: 'ghcr.io/philippe-arnd/kanbanvibecoded:${KANBAN_VERSION:-latest}'
