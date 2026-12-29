@@ -29,6 +29,9 @@ const UpdatePassword = lazy(() => import('./UpdatePassword'))
 const TaskDetailsModal = lazy(() =>
   import('./components/TaskDetailsModal').then((m) => ({ default: m.TaskDetailsModal }))
 )
+const DataDialog = lazy(() =>
+  import('./components/DataDialog').then((m) => ({ default: m.DataDialog }))
+)
 
 const COLUMNS = [
   { id: 'today', title: 'Today', headerBg: 'bg-[#FFC8A2]' }, // Salmon
@@ -64,9 +67,11 @@ export default function KanbanApp() {
     flushPending,
     clearCompletedTasks,
     moveTask,
+    reload,
   } = useTasks(session, { onError })
 
   const [showChangePassword, setShowChangePassword] = useState(false)
+  const [showData, setShowData] = useState(false)
   const [mode, setMode] = useState(() =>
     localStorage.getItem('kanban-mode') === 'perso' ? 'perso' : 'pro'
   )
@@ -166,6 +171,8 @@ export default function KanbanApp() {
           />
         )}
 
+        {showData && <DataDialog onClose={() => setShowData(false)} onImported={reload} />}
+
         {selectedTask && (
           <TaskDetailsModal
             key={selectedTask.id}
@@ -198,6 +205,7 @@ export default function KanbanApp() {
           settings={{
             canInstall,
             onChangePassword: () => setShowChangePassword(true),
+            onOpenData: () => setShowData(true),
             onInstall: installApp,
             onLogout: handleLogout,
           }}

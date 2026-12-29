@@ -6,9 +6,9 @@ export const COLUMN_IDS = ['today', 'tomorrow', 'week', 'month', 'later']
 export const TASK_TYPES = ['pro', 'perso']
 
 // Plain-text limits (the stored ciphertext is ~1.4x longer, in a text column).
-const MAX_TITLE = 4000
-const MAX_SUBTASKS = 200
-const MAX_SUBTASK_ID = 64
+export const MAX_TITLE = 4000
+export const MAX_SUBTASKS = 200
+export const MAX_SUBTASK_ID = 64
 
 const isString = (v, max) => typeof v === 'string' && v.length <= max
 
