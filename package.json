@@ -15,6 +15,7 @@
     "dev:client": "vite client",
     "start:server": "node server/index.js",
     "db:push": "drizzle-kit push --config=server/drizzle.config.js",
+    "sandbox": "vite build client --logLevel warn && node scripts/sandbox.js",
     "build": "vite build client",
     "lint": "eslint .",
     "format": "prettier --write .",

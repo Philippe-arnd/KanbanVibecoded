@@ -5,6 +5,7 @@ Read and change a board from your own front-end, script or agent. The official w
 - Address: `https://<instance>/api/v1` (the maintainer's instance is `https://kanban.philapps.com`)
 - Full reference: `/api/v1/openapi.json` (OpenAPI 3.1)
 - Ready-made client in plain JavaScript: `client/src/lib/kanban-api.js` in the repository, no dependency, typed with JSDoc
+- To try things without touching a real board: `npm run sandbox` in the repository, see [Build your own front-end](https://github.com/Philippe-arnd/KanbanVibecoded/blob/main/docs/build-a-front-end.md)
 
 ## Get a token
 

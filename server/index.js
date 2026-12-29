@@ -373,7 +373,7 @@ app.use((req, res) => {
 app.use(lensErrors())
 
 if (process.env.NODE_ENV !== 'test') {
-  const server = app.listen(port, '0.0.0.0', () => {
+  const server = app.listen(port, process.env.SERVER_HOST || '0.0.0.0', () => {
     console.log(`Server running on port ${port}`)
     // In the background: the daily clean-up, and the browser bundle's source maps (Dockerfile → ./sourcemaps).
     schedulePurge()
