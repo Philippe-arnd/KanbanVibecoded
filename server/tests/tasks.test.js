@@ -385,7 +385,7 @@ describe('Tasks CRUD API', () => {
   })
 
   describe('Client routes', () => {
-    it.each(['/app', '/login', '/reset-password'])(
+    it.each(['/app', '/login', '/reset-password', '/privacy'])(
       'attempts to serve the React app for %s',
       async (p) => {
         // /app, /login and /reset-password get React's index.html. In tests client/dist/index.html

@@ -7,7 +7,6 @@ const sessionState = { data: null, isPending: true }
 vi.mock('./lib/auth-client', () => ({
   authClient: { useSession: () => sessionState, signOut: vi.fn() },
 }))
-vi.mock('./openlens.js', () => ({ lensIdentify: vi.fn(), lensReset: vi.fn() }))
 
 const { Landing } = await import('./Landing')
 

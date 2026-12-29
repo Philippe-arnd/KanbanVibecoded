@@ -16,8 +16,8 @@ features:
     purpose: Turns a visitor into a signed-in user.
     area: Access
     entry:
-      routes: ['/', '/login', '/reset-password']
-    success: $identify
+      routes: ['/', '/login', '/reset-password', '/privacy']
+    success: signed_in
     server: ['GET /api/auth/*']
     paths:
       [
@@ -25,6 +25,7 @@ features:
         'client/src/Login.jsx',
         'client/src/ResetPassword.jsx',
         'client/src/Auth.jsx',
+        'client/src/Privacy.jsx',
         'client/src/hooks/useAuth.js',
         'server/auth.js',
       ]

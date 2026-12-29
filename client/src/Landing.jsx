@@ -176,6 +176,9 @@ export function Landing() {
           >
             Kanban Vibecodé <Code size={16} />
           </a>
+          <Link to="/privacy" className="underline hover:text-black/60">
+            Privacy
+          </Link>
           <p className="opacity-50">Optimized for Netscape Navigator and Internet Explorer 4.0.</p>
         </div>
       </div>
