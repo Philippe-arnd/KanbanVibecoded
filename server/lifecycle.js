@@ -1,6 +1,6 @@
 // Shutdown state shared by the health check and the SIGTERM handler.
 //
-// On a rolling update Coolify stops the old container once the new one is
+// On a rolling update the platform (Coolify for us) stops the old container once the new one is
 // healthy, but Traefik keeps routing to the old one until Docker reports it
 // dead (plus a ~2 s refresh). A server that stops listening before the process
 // exits refuses those requests (502). So on SIGTERM the server keeps serving
@@ -38,7 +38,8 @@ export function waitForIdle(maxMs, pollMs = 100) {
   })
 }
 
-// Coolify kills the container 30 s after SIGTERM. Drain (≤ 15 s) + in-flight
+// The container must get 30 s after SIGTERM (Coolify's default, stop_grace_period
+// in docker-compose.yml). Drain (≤ 15 s) + in-flight
 // wait (8 s) + final flush (2 s) stay under it. A missing or invalid value
 // ("10s", "") falls back to the default rather than silently skipping the drain.
 const DEFAULT_DRAIN_MS = 10_000

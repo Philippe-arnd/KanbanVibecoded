@@ -49,8 +49,8 @@ jobs:
         BETTER_AUTH_SECRET=ci-secret-for-better-auth-minimum-32-chars
         BETTER_AUTH_URL=http://localhost:3000
         TASKS_ENCRYPTION_KEY=Y2ktZHVtbXkta2V5LWZvci10YXNrcy0zMmJ5dGVzISE=
-        TEST_USER_EMAIL=test@example.com
-        TEST_USER_PWD=test-password-for-ci
+        FIRST_USER_EMAIL=test@example.com
+        FIRST_USER_PASSWORD=test-password-for-ci
       compose-services-to-build: 'app'
       compose-health-service: app
       compose-health-port: 3000

@@ -17,7 +17,7 @@ describe('parseDrainMs', () => {
     expect(parseDrainMs('0')).toBe(0)
     expect(parseDrainMs('4000')).toBe(4000)
   })
-  it('caps the drain so shutdown ends before Coolify kills the container', () => {
+  it('caps the drain so shutdown ends before the container is killed', () => {
     expect(parseDrainMs('60000')).toBe(MAX_DRAIN_MS)
   })
 })

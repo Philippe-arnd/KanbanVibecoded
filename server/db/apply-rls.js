@@ -41,6 +41,21 @@ async function createAppRole(role) {
   return true
 }
 
+// On many managed databases the admin role is neither superuser nor BYPASSRLS. It
+// owns the tables, and FORCE makes row level security apply to owners too:
+// migrations, the encryption check and pg_dump would then see no task at all.
+// The app has its own role, so FORCE protects nothing there: lift it. It stays
+// when the app role is the owner, or a member of it.
+async function letOwnerRead(role) {
+  const { rows } = await adminDb.execute(
+    sql`SELECT row_security_active('tasks') AS blind, pg_has_role(${role}, current_user, 'MEMBER') AS same`
+  )
+  if (!rows[0].blind || rows[0].same) return
+  await adminDb.execute(sql`ALTER TABLE "tasks" NO FORCE ROW LEVEL SECURITY`)
+  await adminDb.execute(sql`ALTER TABLE "activity" NO FORCE ROW LEVEL SECURITY`)
+  console.log('[RLS] The admin role cannot bypass RLS: owner exempted, app role still isolated.')
+}
+
 async function grantAppRole() {
   const role = appRoleFromUrl(process.env.DATABASE_URL)
   if (!role) {
@@ -80,6 +95,7 @@ async function grantAppRole() {
     sql`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ${r}`
   )
   console.log(`[RLS] DML granted to app role "${role}".`)
+  await letOwnerRead(role)
 }
 
 async function applyRLS() {

@@ -37,7 +37,7 @@
 - **Private by default** — anonymous statistics on our instance, none on yours. [What is collected](https://kanban.philapps.com/privacy)
 - **K-Liwy 📎** — Pixel Art retro assistant that analyses your productivity
 - **PWA** — installable on mobile and desktop; the app shell loads offline (service worker)
-- **Zero-downtime deploys** — rolling updates on Coolify, daily database backups (local + S3)
+- **Runs anywhere Docker does** — one container and a Postgres, with a health check, versioned migrations at start and a graceful stop, ready for rolling updates
 
 ---
 
@@ -49,7 +49,7 @@
 | ⚙️ Backend    | Node.js + Express 5                       |
 | 🗄️ Database   | PostgreSQL + Drizzle ORM + RLS            |
 | 🔐 Auth       | Better Auth + Nodemailer (SMTP)           |
-| 🐳 Deployment | Dockerfile on Coolify (rolling updates)   |
+| 🐳 Deployment | Docker: Compose, or any container host    |
 | 🔄 CI/CD      | GitHub Actions                            |
 
 ---
@@ -123,12 +123,15 @@ node --test server/tests/test-rls.js  # RLS isolation tests (needs a Postgres, s
 
 ---
 
-## ☁️ Deployment of our instance (Coolify)
+## ☁️ Deployment
 
-- Production builds the `Dockerfile` as a single Coolify app with a health check, so each deploy is a rolling update (zero downtime); Postgres is a standalone Coolify database with scheduled backups
-- Migrations must stay backward-compatible (expand/contract): the previous container serves traffic on the new schema during a deploy
-- All FQDNs must use `https://` (required by Better Auth for secure session cookies)
-- Releases are created manually via the **Release** workflow (`workflow_dispatch`) from the GitHub Actions UI
+| You have                                                  | Use                                                                                           |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| A machine with Docker                                     | [Docker Compose](docs/self-hosting.md#1-start): app and database, secrets made for you        |
+| A platform that builds a Dockerfile (Coolify, Dokploy, …) | [The Dockerfile and a Postgres](docs/self-hosting.md#on-a-platform-or-with-your-own-postgres) |
+| A managed Postgres                                        | [The same, with two database roles](docs/self-hosting.md#a-managed-database)                  |
+
+Whatever you choose: serve it over `https://` (sign-in needs it), and keep a copy of `TASKS_ENCRYPTION_KEY` away from the server.
 
 ---
 
