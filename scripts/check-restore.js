@@ -14,7 +14,7 @@ const client = new pg.Client({ connectionString: process.env.RESTORED_DATABASE_U
 try {
   await client.connect()
   const { rows: tables } = await client.query(
-    `SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS rls,
+    `SELECT c.relname AS name, c.relrowsecurity AS rls,
             (SELECT count(*)::int FROM pg_policies p
              WHERE p.schemaname = 'public' AND p.tablename = c.relname) AS policies
      FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'`
