@@ -249,7 +249,9 @@ describe('Tasks CRUD API', () => {
 
       expect(res.status).toBe(200)
       expect(res.body).toEqual({ deleted: 2 })
-      expect(tx.delete).toHaveBeenCalledTimes(1)
+      // To the trash, not gone for good
+      expect(tx.update).toHaveBeenCalledTimes(1)
+      expect(tx.set).toHaveBeenCalledWith({ deletedAt: expect.any(Date) })
     })
 
     it.each([[{}], [{ ids: [] }], [{ ids: ['x'] }], [{ ids: Array(501).fill(1) }]])(

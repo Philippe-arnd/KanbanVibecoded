@@ -6,9 +6,10 @@ import { toNodeHandler } from 'better-auth/node'
 import { auth } from './auth.js'
 import { getSession } from './session.js'
 import { v1 } from './v1/index.js'
+import { schedulePurge } from './maintenance.js'
 import { withRLS, closeDb, pingDb } from './db/index.js'
 import { tasks } from './db/schema.js'
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { encryptTaskFields, decryptTask } from './crypto.js'
 import { pickTaskFields, parseTaskId, parseIdList, parsePositions } from './validation.js'
 import {
@@ -94,14 +95,30 @@ const isAllowedOrigin = (origin) =>
   devOrigins.includes(origin) ||
   origin === process.env.BETTER_AUTH_URL ||
   origin === process.env.BETTER_AUTH_BASE_URL
+// Other people's front-ends call /api/v1 (and /mcp) with a token, from anywhere.
+// Without "Allow-Credentials", browsers never let such a page use the cookies.
+app.use(['/api/v1', '/mcp'], (req, res, next) => {
+  if (isAllowedOrigin(req.get('origin'))) return next()
+  res.set('Access-Control-Allow-Origin', '*')
+  res.set('Access-Control-Expose-Headers', 'Retry-After, WWW-Authenticate, Mcp-Session-Id')
+  if (req.method !== 'OPTIONS') return next()
+  res.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE')
+  res.set(
+    'Access-Control-Allow-Headers',
+    req.get('access-control-request-headers') || 'Authorization, Content-Type'
+  )
+  res.set('Access-Control-Max-Age', '86400')
+  res.status(204).end()
+})
 app.use(
   cors({
     origin: (origin, callback) => callback(null, isAllowedOrigin(origin)),
     credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
       'Content-Type',
       'Authorization',
+      'X-Client',
       'traceparent',
       'tracestate',
       'baggage',
@@ -170,11 +187,17 @@ const readable = (rows, req) =>
     }
   })
 
-// Tasks API
+// Unversioned tasks API: only for web bundles loaded before the app moved to
+// /api/v1 (server/v1/operations.js). Nothing new goes here. Deleting means the
+// trash here too.
 app.get('/api/tasks', getSession, async (req, res) => {
   try {
     const userTasks = await withRLS(req.user.id, (tx) =>
-      tx.select().from(tasks).where(eq(tasks.userId, req.user.id)).orderBy(asc(tasks.position))
+      tx
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.userId, req.user.id), isNull(tasks.deletedAt)))
+        .orderBy(asc(tasks.position))
     )
     res.json(readable(userTasks, req))
   } catch (e) {
@@ -215,7 +238,7 @@ app.put('/api/tasks/positions', getSession, async (req, res) => {
         const rows = await tx
           .update(tasks)
           .set(data)
-          .where(and(eq(tasks.userId, req.user.id), eq(tasks.id, id)))
+          .where(and(eq(tasks.userId, req.user.id), isNull(tasks.deletedAt), eq(tasks.id, id)))
           .returning({ id: tasks.id })
         count += rows.length
       }
@@ -237,8 +260,9 @@ app.delete('/api/tasks', getSession, async (req, res) => {
   try {
     const rows = await withRLS(req.user.id, (tx) =>
       tx
-        .delete(tasks)
-        .where(and(eq(tasks.userId, req.user.id), inArray(tasks.id, ids)))
+        .update(tasks)
+        .set({ deletedAt: new Date() })
+        .where(and(eq(tasks.userId, req.user.id), isNull(tasks.deletedAt), inArray(tasks.id, ids)))
         .returning({ id: tasks.id })
     )
     res.json({ deleted: rows.length })
@@ -260,7 +284,9 @@ app.put('/api/tasks/:id', getSession, taskId, async (req, res) => {
       tx
         .update(tasks)
         .set(encryptTaskFields(data, req.user.id))
-        .where(and(eq(tasks.userId, req.user.id), eq(tasks.id, req.taskId)))
+        .where(
+          and(eq(tasks.userId, req.user.id), isNull(tasks.deletedAt), eq(tasks.id, req.taskId))
+        )
         .returning()
     )
 
@@ -280,8 +306,11 @@ app.delete('/api/tasks/:id', getSession, taskId, async (req, res) => {
     const result = await withRLS(req.user.id, (tx) =>
       // Owner filter and RLS: two independent guards on the user's own tasks
       tx
-        .delete(tasks)
-        .where(and(eq(tasks.userId, req.user.id), eq(tasks.id, req.taskId)))
+        .update(tasks)
+        .set({ deletedAt: new Date() })
+        .where(
+          and(eq(tasks.userId, req.user.id), isNull(tasks.deletedAt), eq(tasks.id, req.taskId))
+        )
         .returning({ id: tasks.id })
     )
 
@@ -304,7 +333,11 @@ app.use('/assets', express.static(path.join(distDir, 'assets'), { immutable: tru
 // Everything else (index.html, manifest, icons) keeps its name across releases: always revalidate.
 app.use(
   express.static(distDir, {
-    setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache'),
+    setHeaders: (res, file) => {
+      res.setHeader('Cache-Control', 'no-cache')
+      // Read by other people's tools, from anywhere: accents need the charset.
+      if (file.endsWith('llms.txt')) res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+    },
   })
 )
 
@@ -342,7 +375,8 @@ app.use(lensErrors())
 if (process.env.NODE_ENV !== 'test') {
   const server = app.listen(port, '0.0.0.0', () => {
     console.log(`Server running on port ${port}`)
-    // In the background: the browser bundle's source maps (Dockerfile → ./sourcemaps).
+    // In the background: the daily clean-up, and the browser bundle's source maps (Dockerfile → ./sourcemaps).
+    schedulePurge()
     void uploadSourcemaps(path.join(__dirname, '../sourcemaps'))
   })
 

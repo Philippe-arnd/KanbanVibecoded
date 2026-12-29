@@ -2,6 +2,7 @@ import {
   pgTable,
   text,
   boolean,
+  integer,
   timestamp,
   jsonb,
   bigserial,
@@ -95,6 +96,14 @@ export const tasks = pgTable(
     subtasks: jsonb('subtasks').default([]),
     position: doublePrecision('position').notNull(),
     createdAt: timestamp('created_at').defaultNow(),
+    // Milliseconds, like a JavaScript Date: clients send it back to say "only if
+    // unchanged since" and to ask for what changed.
+    updatedAt: timestamp('updated_at', { precision: 3 })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+    // Set = in the trash. Purged after TRASH_DAYS (server/maintenance.js).
+    deletedAt: timestamp('deleted_at', { precision: 3 }),
   },
   (t) => [
     // GET /api/tasks: one user's tasks in board order
@@ -102,4 +111,57 @@ export const tasks = pgTable(
     // Per user, not global: two accounts of one instance may import the same file.
     uniqueIndex('tasks_user_id_uid_idx').on(t.userId, t.uid),
   ]
+)
+
+// Personal access tokens (@better-auth/api-key). `key` is a hash: the token
+// itself is shown once, at creation.
+export const apikey = pgTable(
+  'apikey',
+  {
+    id: text('id').primaryKey(),
+    configId: text('config_id').notNull().default('default'),
+    name: text('name'),
+    start: text('start'),
+    referenceId: text('reference_id')
+      .notNull()
+      .references(() => user.id),
+    prefix: text('prefix'),
+    key: text('key').notNull(),
+    refillInterval: integer('refill_interval'),
+    refillAmount: integer('refill_amount'),
+    lastRefillAt: timestamp('last_refill_at'),
+    enabled: boolean('enabled').default(true),
+    rateLimitEnabled: boolean('rate_limit_enabled').default(true),
+    rateLimitTimeWindow: integer('rate_limit_time_window'),
+    rateLimitMax: integer('rate_limit_max'),
+    requestCount: integer('request_count').default(0),
+    remaining: integer('remaining'),
+    lastRequest: timestamp('last_request'),
+    expiresAt: timestamp('expires_at'),
+    createdAt: timestamp('created_at').notNull(),
+    updatedAt: timestamp('updated_at').notNull(),
+    permissions: text('permissions'),
+    metadata: text('metadata'),
+  },
+  (t) => [index('apikey_reference_id_idx').on(t.referenceId), index('apikey_key_idx').on(t.key)]
+)
+
+// Who changed what, for the user to read. Never a title. Under RLS, like tasks.
+export const activity = pgTable(
+  'activity',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id),
+    at: timestamp('at', { precision: 3 }).notNull().defaultNow(),
+    channel: text('channel').notNull(), // web, token or mcp
+    tokenId: text('token_id'),
+    tokenName: text('token_name'), // copied: it outlives the token
+    client: text('client'), // what the client says it is
+    action: text('action').notNull(),
+    taskIds: jsonb('task_ids').notNull().default([]),
+    count: integer('count').notNull(),
+  },
+  (t) => [index('activity_user_id_id_idx').on(t.userId, t.id)]
 )

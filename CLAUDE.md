@@ -17,6 +17,7 @@ npm run format       # Prettier
 
 # Database
 npm run db:generate  # After editing schema.js: writes the next migration in server/drizzle (commit it)
+npm run docs:generate # After changing the API or the board file: OpenAPI, client, llms.txt
 npm run db:migrate   # Apply migrations + re-encrypt old tasks (what the container runs at boot)
 npm run db:push      # Throwaway local databases only: never in prod
 
@@ -65,12 +66,27 @@ Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and 
 - Before v1 (#203, 2026-12-19) the browser encrypted with crypto-js and a key baked into the public bundle. Every task was re-encrypted at that deploy and the legacy code, key and backup table are gone (migration 0001). `server/db/encrypt-tasks.js` stays as a boot-time safety net: it encrypts any row still in clear (backup in `tasks_backup_pre_v1` first).
 - A row that does not decrypt is returned as `(unreadable task)` (and reported to OpenLens) rather than failing the board.
 
-### Versioned API and board file
+### Versioned API (`/api/v1`)
 
-- `server/v1/` — the versioned API (`/api/v1`), mounted before the global body parser because each route sets its own size limit. Throw `ApiError(status, code, message)` from a route; `v1Errors` answers `{ error: { code, message } }`. Changes within v1 are additive only. The unversioned `/api/tasks` routes stay for already-loaded bundles.
-- `server/board-file.js` — the export file: Zod schema, builder, parser. **A newer app always reads older versions.** Tasks are identified by `uid` (UUID, unique per user), never by the `bigserial` id, which collides across instances. An import skips the tasks already there, in one transaction.
-- `docs/board-file.schema.json` is generated: `npm run docs:generate`, checked by a test.
-- `server/tests/helpers/instance.js` starts the real app and sign-in on an in-memory Postgres (PGlite), no Docker. One superuser role: RLS itself is tested by `test-rls.js` only.
+- `server/v1/operations.js` is the list of operations. The router (`index.js`), `docs/openapi.json` and the typed client `client/src/lib/kanban-api.js` are all made from it. **After any change: `npm run docs:generate`** (a test fails otherwise).
+- `server/v1/schemas.js`: Zod shapes, for validation and docs. `server/tasks-service.js`: what the operations do, shared with other channels. Throw `ApiError(status, code, message)`; the answer is `{ error: { code, message } }`.
+- **Changes within v1 are additive only** (rule in `docs/api.md`). CI job `api-contract` compares `docs/openapi.json` with the base branch (`scripts/check-api-compat.js`).
+- The web app has no private route: what it needs goes in v1. The unversioned `/api/tasks` routes only serve bundles loaded before the move.
+- The router is mounted before the global body parser: each route sets its own limit, after the caller is known.
+- `docs/api.md` is the guide for people and language models, copied to `/llms.txt`.
+- **Tokens** (`@better-auth/api-key`): `Authorization: Bearer`, on `/api/v1` only. Never set `enableSessionForAPIKeys`. `access` of an operation is `read`, `write` or `session` (refused to tokens).
+- **CORS**: `/api/v1` answers any origin with `*` and without credentials; the known origins keep credentials. Never combine the two.
+- Tasks are identified by `uid` (UUID, unique per user), called `id` outside. The `bigserial` id is internal: it collides across instances.
+- `updatedAt` is bumped by drizzle (`$onUpdate`); `deletedAt` set means trash, so **every query on tasks filters `deletedAt`**. `server/maintenance.js` purges the trash (30 days) and the activity log (90 days). The log never holds a title.
+- In drizzle, `and()` skips `undefined` but not `false`.
+
+### Board file (export and import)
+
+- `server/board-file.js`: Zod schema, builder, parser; `docs/board-file.schema.json` is generated. **A newer app always reads older versions.** An import skips the tasks already there, in one transaction.
+
+### Integration tests
+
+- `server/tests/helpers/instance.js` starts the real app and sign-in on an in-memory Postgres (PGlite), no Docker. One superuser role: RLS itself is tested by `test-rls.js` only. A new table under RLS goes there too.
 
 ### Frontend State
 
@@ -112,9 +128,9 @@ Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and 
 
 ## Security model (server)
 
-- **Tasks API input**: `server/validation.js` whitelists the writable fields (`title`, `columnId`, `type`, `completed`, `position`, `subtasks`) and bounds their type and size; `id`, `userId` and `createdAt` are never taken from the body. Add a new column there or the API drops it.
+- **Tasks API input**: `server/v1/schemas.js` for v1. On the old routes, `server/validation.js` whitelists the writable fields (`title`, `columnId`, `type`, `completed`, `position`, `subtasks`) and bounds their type and size; `id`, `userId` and `createdAt` are never taken from the body. Add a new column there or the API drops it.
 - **Headers**: `server/index.js` sends a CSP (`'self'` plus the OpenLens origin), `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`. Any new external script, API, font or image host must be added to the CSP, or the browser blocks it silently.
-- **CORS**: the app is same-origin; only `BETTER_AUTH_URL` (and the Vite dev origins outside production) get CORS headers. Never echo an arbitrary origin on this credentialed API.
+- **CORS** (except `/api/v1`, see above): the app is same-origin; only `BETTER_AUTH_URL` (and the Vite dev origins outside production) get CORS headers. Never echo an arbitrary origin on this credentialed API.
 - **Sessions**: better-auth's `cookieCache` (5 min) spares a DB round trip per API call; a session revoked on another device stays valid here up to 5 minutes.
 
 ## Coding Conventions

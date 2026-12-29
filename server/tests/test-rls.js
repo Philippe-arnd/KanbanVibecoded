@@ -3,7 +3,7 @@ import assert from 'node:assert'
 import pg from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { withRLS } from '../db/index.js'
-import { user, tasks } from '../db/schema.js'
+import { user, tasks, activity } from '../db/schema.js'
 import * as schema from '../db/schema.js'
 import { eq, sql } from 'drizzle-orm'
 import dotenv from 'dotenv'
@@ -37,6 +37,7 @@ describe('PostgreSQL Row Level Security (RLS) Isolation', () => {
 
   before(async () => {
     console.log('--- Setup: Cleaning and creating test users ---')
+    await dbAdmin.delete(activity).where(sql`user_id IN (${userA.id}, ${userB.id})`)
     await dbAdmin.delete(tasks).where(sql`user_id IN (${userA.id}, ${userB.id})`)
     await dbAdmin.delete(user).where(sql`id IN (${userA.id}, ${userB.id})`)
     await dbAdmin.insert(user).values([userA, userB])
@@ -44,6 +45,7 @@ describe('PostgreSQL Row Level Security (RLS) Isolation', () => {
 
   after(async () => {
     console.log('--- Cleanup: Removing test data ---')
+    await dbAdmin.delete(activity).where(sql`user_id IN (${userA.id}, ${userB.id})`)
     await dbAdmin.delete(tasks).where(sql`user_id IN (${userA.id}, ${userB.id})`)
     await dbAdmin.delete(user).where(sql`id IN (${userA.id}, ${userB.id})`)
     await adminPool.end()
@@ -106,5 +108,17 @@ describe('PostgreSQL Row Level Security (RLS) Isolation', () => {
     // Verify using Admin connection that task still exists
     const taskAfterDelete = (await dbAdmin.select().from(tasks).where(eq(tasks.id, taskA.id)))[0]
     assert.ok(taskAfterDelete, 'Task should still exist after unauthorized delete attempt')
+  })
+
+  it('should keep the activity log of User A from User B', async () => {
+    const entry = { userId: userA.id, channel: 'web', action: 'create', count: 1 }
+    await withRLS(userA.id, (tx) => tx.insert(activity).values(entry))
+    const seenBy = async (id) => (await withRLS(id, (tx) => tx.select().from(activity))).length
+    assert.strictEqual(await seenBy(userA.id), 1)
+    assert.strictEqual(await seenBy(userB.id), 0)
+    await assert.rejects(
+      withRLS(userB.id, (tx) => tx.insert(activity).values(entry)),
+      (e) => /row-level security/.test(e.cause?.message ?? e.message)
+    )
   })
 })

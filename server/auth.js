@@ -1,4 +1,5 @@
 import { betterAuth } from 'better-auth'
+import { apiKey } from '@better-auth/api-key'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { db } from './db/index.js'
 import { createTransport } from 'nodemailer'
@@ -53,6 +54,16 @@ export const auth = betterAuth({
     provider: 'pg',
   }),
   baseURL: process.env.BETTER_AUTH_URL || process.env.BETTER_AUTH_BASE_URL,
+  plugins: [
+    // Personal access tokens. Never set enableSessionForAPIKeys: a token must
+    // not act as a session, or it could reach /api/auth and create tokens.
+    apiKey({
+      defaultPrefix: 'kbn_',
+      rateLimit: { enabled: true, timeWindow: 60_000, maxRequests: 300 },
+    }),
+  ],
+  // Tokens are managed by /api/v1/tokens only, which sets their permissions.
+  disabledPaths: ['create', 'get', 'list', 'update', 'delete'].map((p) => `/api-key/${p}`),
   session: {
     // The session is kept in a signed cookie for 5 minutes, so the task API
     // checks it without a database round trip on every request. A session
