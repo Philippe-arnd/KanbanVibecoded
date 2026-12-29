@@ -154,7 +154,7 @@ Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and 
 - **ESM throughout** — `import`/`export` in all files.
 - **Prettier**: no semicolons, single quotes, 2-space tabs, trailing commas (es5), 100-char line width.
 - **UI style**: Neo-brutalism — thick borders, hard shadows. Preserve this aesthetic.
-- **Schema changes go through versioned migrations**: edit `server/db/schema.js`, run `npm run db:generate`, review and commit the SQL in `server/drizzle/`. The container applies them at boot (`server/db/migrate.js`). Never edit an applied migration. `0000_baseline` is the schema as of 2026-12; databases created earlier by `drizzle-kit push` have it recorded as applied, not run.
+- **Schema changes go through versioned migrations**: edit `server/db/schema.js`, run `npm run db:generate`, review and commit the SQL in `server/drizzle/`. The container applies them at boot (`server/db/migrate.js`). Never edit an applied migration. `0000_baseline` is the schema as of 2026-12; databases created earlier by `drizzle-kit push` have it recorded as applied, not run. Every migration after it must be replayable (`IF NOT EXISTS`, `EXCEPTION WHEN duplicate_object`): `db:generate` does not write that, add it by hand (`migrations.test.js` checks).
 
 ## CI/CD
 
