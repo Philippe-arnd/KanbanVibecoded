@@ -89,6 +89,18 @@ const created = await fetch(`${api}/tasks`, {
 - **Use batch**, not one request per task. A batch is all or nothing, 100 operations at most.
 - **Respect the limit:** 300 requests a minute per token. Beyond that you get 429 and `Retry-After`.
 
+## AI agents (MCP)
+
+The instance is also an MCP server, at `https://<instance>/mcp` (Streamable HTTP). It uses the same tokens. With Claude Code:
+
+```bash
+claude mcp add --transport http kanban https://kanban.example.org/mcp --header "Authorization: Bearer kbn_..."
+```
+
+Any client that can send an `Authorization` header works the same way. Tools: `list_tasks`, `create_task`, `update_task`, `move_task`, `delete_tasks`. A `read` token only sees `list_tasks`. Deletions go to the trash, and everything an agent does is in the activity log, where a deletion can be undone in one click.
+
+An agent that reads your board also reads text you pasted from elsewhere. Give it a `read` token unless it has to write.
+
 ## Errors
 
 ```json
@@ -103,7 +115,7 @@ Branch on `code`; `message` says how to fix the request.
 | ------ | ------------------------------------------------------------------- |
 | 400    | `invalid_request`, `invalid_json`, `invalid_cursor`, `invalid_file` |
 | 401    | `unauthorized`: token unknown, revoked or expired                   |
-| 403    | `read_only_token`, `session_required`                               |
+| 403    | `read_only_token`, `session_required`, `forbidden_origin` (`/mcp`)  |
 | 404    | `not_found`                                                         |
 | 409    | `conflict`, `in_trash`, `unreadable`, `too_many_tokens`             |
 | 413    | `too_large`                                                         |
