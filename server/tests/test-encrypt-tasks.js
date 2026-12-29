@@ -101,7 +101,9 @@ describe('managed database: the admin role cannot bypass RLS', () => {
     return u.href
   }
   const drop = async () => {
-    await admin.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`)
+    // Not WITH (FORCE): it can cut a pool that is still closing, which fails the run.
+    // Postgres waits a few seconds for the last connections to go.
+    await admin.query(`DROP DATABASE IF EXISTS ${DB}`)
     await admin.query('DROP ROLE IF EXISTS managed_app')
     await admin.query('DROP ROLE IF EXISTS managed_owner')
   }
