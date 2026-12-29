@@ -6,6 +6,8 @@ import { toNodeHandler } from 'better-auth/node'
 import { auth } from './auth.js'
 import { getSession } from './session.js'
 import { v1 } from './v1/index.js'
+import { v1Errors } from './v1/errors.js'
+import { mcp } from './mcp.js'
 import { schedulePurge } from './maintenance.js'
 import { withRLS, closeDb, pingDb } from './db/index.js'
 import { tasks } from './db/schema.js'
@@ -95,12 +97,12 @@ const isAllowedOrigin = (origin) =>
   devOrigins.includes(origin) ||
   origin === process.env.BETTER_AUTH_URL ||
   origin === process.env.BETTER_AUTH_BASE_URL
-// Other people's front-ends call /api/v1 (and /mcp) with a token, from anywhere.
+// Other people's front-ends call /api/v1 with a token, from anywhere.
 // Without "Allow-Credentials", browsers never let such a page use the cookies.
-app.use(['/api/v1', '/mcp'], (req, res, next) => {
+app.use('/api/v1', (req, res, next) => {
   if (isAllowedOrigin(req.get('origin'))) return next()
   res.set('Access-Control-Allow-Origin', '*')
-  res.set('Access-Control-Expose-Headers', 'Retry-After, WWW-Authenticate, Mcp-Session-Id')
+  res.set('Access-Control-Expose-Headers', 'Retry-After, WWW-Authenticate')
   if (req.method !== 'OPTIONS') return next()
   res.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE')
   res.set(
@@ -138,6 +140,7 @@ app.use('/api', (req, res, next) => {
 // The versioned API has its own body parsers (an import is larger than a task):
 // it must come before the global one.
 app.use('/api/v1', v1)
+app.all('/mcp', ...mcp(isAllowedOrigin), v1Errors)
 
 // Above the largest task validation.js accepts (a 4000-character title and
 // 200 subtasks of up to 4000 characters, JSON-escaped).
