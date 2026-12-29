@@ -62,6 +62,7 @@ describe('Landing', () => {
       </MemoryRouter>
     )
     expect(container.textContent).toMatch(/Time Columns/)
+    expect(container.querySelectorAll('h3').length).toBeLessThanOrEqual(6)
     expect(localStorage.getItem('kanban-signed-in')).toBeNull()
   })
 })

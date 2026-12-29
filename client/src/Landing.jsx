@@ -1,45 +1,16 @@
 import React from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import {
-  Bot,
-  CalendarDays,
-  CheckSquare,
-  Code,
-  DoorOpen,
-  Lock,
-  Monitor,
-  MousePointer,
-  Plug,
-  Puzzle,
-  WifiOff,
-} from 'lucide-react'
+import { Bot, CalendarDays, Code, DoorOpen, Lock, Monitor, Plug, WifiOff } from 'lucide-react'
 import { SOURCE_URL, isHosted } from './source'
 import { useAuth, wasSignedIn } from './hooks/useAuth'
 
+// Six tiles at most (two rows): a new feature joins a tile or replaces one.
 const FEATURES = [
   {
     title: 'Time Columns',
     color: 'bg-[#FFC8A2]',
     Icon: CalendarDays,
-    text: 'Today, Tomorrow, This Week, This Month, Later. Plan by when, not by status.',
-  },
-  {
-    title: 'Dual Space',
-    color: 'bg-[#FFB7C5]',
-    Icon: CheckSquare,
-    text: 'Switch between PRO and PERSONAL mode as fast as a floppy disk. No more mixing groceries and deadlines.',
-  },
-  {
-    title: 'Drag & Drop',
-    color: 'bg-[#FFDF91]',
-    Icon: MousePointer,
-    text: 'Click, hold, move. Deleted something by mistake? Hit Undo, or take it out of the trash within 30 days.',
-  },
-  {
-    title: 'Encrypted',
-    color: 'bg-[#89CFF0]',
-    Icon: Lock,
-    text: 'Task titles are encrypted at rest with a key per user, and the database only shows you your own rows.',
+    text: 'From Today to Later: plan by when, not by status. Drag, drop, and switch between PRO and PERSONAL as fast as a floppy disk.',
   },
   {
     title: 'K-Liwy',
@@ -54,16 +25,16 @@ const FEATURES = [
     text: 'Install it on your phone or desktop. The app opens even when the modem is unplugged.',
   },
   {
-    title: 'Agent Ready',
-    color: 'bg-[#FFC8A2]',
-    Icon: Plug,
-    text: 'Plug in your AI agent (MCP) or a script with its own token, read-only if you like. A log shows what it did, and one click undoes its deletions.',
+    title: 'Encrypted',
+    color: 'bg-[#89CFF0]',
+    Icon: Lock,
+    text: 'Task titles are encrypted at rest with a key per user, and the database only shows you your own rows.',
   },
   {
-    title: 'Bring Your Own UI',
+    title: 'Agent Ready',
     color: 'bg-[#FFB7C5]',
-    Icon: Puzzle,
-    text: 'The app runs on a public, documented API. Build the view you want on the same board, or have an agent build it.',
+    Icon: Plug,
+    text: 'Plug in your AI agent (MCP), a script or your own interface on the public API. A log shows what they did, and one click undoes their deletions.',
   },
   {
     title: 'No Lock-In',
