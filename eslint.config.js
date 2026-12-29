@@ -8,7 +8,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 export default defineConfig([
   globalIgnores(['**/dist/**', 'node_modules/**', 'coverage/**']),
   {
-    files: ['**/*.{js,jsx}'],
+    files: ['**/*.{js,mjs,jsx}'],
     extends: [
       js.configs.recommended,
       reactHooks.configs.flat.recommended,
