@@ -1,7 +1,9 @@
 import { betterAuth } from 'better-auth'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { apiKey } from '@better-auth/api-key'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { db } from './db/index.js'
+import { deleteEverythingOf } from './account-deletion.js'
 import { createTransport } from 'nodemailer'
 import dotenv from 'dotenv'
 import fs from 'fs'
@@ -63,7 +65,26 @@ export const auth = betterAuth({
     }),
   ],
   // Tokens are managed by /api/v1/tokens only, which sets their permissions.
-  disabledPaths: ['create', 'get', 'list', 'update', 'delete'].map((p) => `/api-key/${p}`),
+  disabledPaths: [
+    ...['create', 'get', 'list', 'update', 'delete'].map((p) => `/api-key/${p}`),
+    '/delete-user/callback', // deletion by an emailed link: not used
+  ],
+  user: {
+    deleteUser: {
+      enabled: true,
+      // Everything goes here, the user row included, in one transaction: better-auth
+      // then finds nothing left. If it throws, nothing was deleted.
+      beforeDelete: ({ id }) => deleteEverythingOf(id),
+    },
+  },
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      // Without one, better-auth accepts any session less than a day old.
+      if (ctx.path === '/delete-user' && !ctx.body?.password) {
+        throw new APIError('BAD_REQUEST', { message: 'Your password is required.' })
+      }
+    }),
+  },
   session: {
     // The session is kept in a signed cookie for 5 minutes, so the task API
     // checks it without a database round trip on every request. A session
@@ -73,7 +94,11 @@ export const auth = betterAuth({
   // On in production (NODE_ENV=production, set by the Dockerfile) by default;
   // stated here so it does not depend on that. Stricter limits on sign-in and
   // email-sending endpoints come from better-auth's built-in special rules.
-  rateLimit: { enabled: process.env.NODE_ENV === 'production' },
+  rateLimit: {
+    enabled: process.env.NODE_ENV === 'production',
+    // It checks the password, like sign-in
+    customRules: { '/delete-user': { window: 10, max: 3 } },
+  },
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,

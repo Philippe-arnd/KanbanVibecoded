@@ -1,10 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { analyticsConfigured } from './openlens.js'
-import { SOURCE_URL } from './source'
-
-// Facts about hosting and commitments hold for the maintainer's own instance only.
-const HOSTED = 'kanban.philapps.com'
+import { SOURCE_URL, isHosted } from './source'
 
 function Section({ title, children }) {
   return (
@@ -23,7 +20,7 @@ export function Privacy({
   hostname = window.location.hostname,
   analytics = analyticsConfigured,
 } = {}) {
-  const hosted = hostname === HOSTED
+  const hosted = isHosted(hostname)
   return (
     <div className="min-h-screen bg-[#586A7A] font-mono text-black p-4 md:p-8">
       <main className="max-w-3xl mx-auto bg-[#E0EBDD] border-2 border-black shadow-[8px_8px_0px_black]">
@@ -54,6 +51,10 @@ export function Privacy({
               </li>
               <li>
                 <strong>Your tasks:</strong> titles, subtasks, column, board, order, and dates.
+              </li>
+              <li>
+                <strong>Your API tokens</strong>, if you make any, in hashed form, and an activity
+                log: when, by which app or token, which action. Never a title.
               </li>
               <li>
                 <strong>In your browser:</strong> the sign-in cookies, which board you last opened,
@@ -111,7 +112,10 @@ export function Privacy({
           <Section title="How long, and where">
             {hosted ? (
               <List>
-                <li>Your account and tasks are kept until you delete them.</li>
+                <li>
+                  Your account and tasks are kept until you delete them. A deleted task stays 30
+                  days in the trash, and the activity log 90 days.
+                </li>
                 <li>
                   The database is copied every night. The last 14 copies stay on the server, and
                   copies are also sent to object storage at Scaleway. Those have no automatic end
@@ -131,6 +135,10 @@ export function Privacy({
             <List>
               <li>
                 <strong>Take your data:</strong> Settings, Your data, Export my board.
+              </li>
+              <li>
+                <strong>Leave:</strong> Settings, Your data, Delete my account. Everything you own
+                goes at once: account, tasks, trash, tokens, activity, sign-ins.
               </li>
               <li>
                 <strong>Check for yourself:</strong> the{' '}

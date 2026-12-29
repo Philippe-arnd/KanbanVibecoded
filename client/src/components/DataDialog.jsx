@@ -1,13 +1,89 @@
 import React, { useRef, useState } from 'react'
-import { Database, Download, Upload, Loader2 } from 'lucide-react'
+import { Database, Download, Upload, Loader2, Trash2 } from 'lucide-react'
 import { Button, Dialog } from './Dialog'
 import { exportBoard, importBoard } from '../lib/board-file'
+import { authClient } from '../lib/auth-client'
+import { isHosted } from '../source'
 import { lensTrack } from '../openlens.js'
 import { settleWork } from '../utils/pendingWork'
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-// "Your data": take the whole board out as one file, or add a file's tasks.
+// Last section of "Your data". Leaving starts with a copy: the export is offered first.
+function DeleteAccount({ busy, run, onExport }) {
+  const [asking, setAsking] = useState(false)
+
+  const submit = (e) => {
+    e.preventDefault()
+    const { password } = Object.fromEntries(new FormData(e.currentTarget))
+    run(async () => {
+      await settleWork(3000)
+      const { error } = await authClient.deleteUser({ password })
+      if (error) throw new Error(error.message || 'Your account could not be deleted. Try again.')
+      lensTrack('account_deleted')
+      window.location.replace('/')
+    })
+  }
+
+  return (
+    <section data-feature="delete-account" className="space-y-3 border-t-2 border-black pt-6">
+      <h3 className="font-bold">Delete my account</h3>
+      <p className="text-sm">
+        Deletes your account and everything in it at once: tasks, trash, API tokens, activity.
+        Nobody can undo it.{' '}
+        {isHosted()
+          ? 'Backups made before stay encrypted: 14 days on the server, and with no end date yet on the backup storage.'
+          : 'Backups made before may still hold it: ask the person who hosts this instance for how long.'}
+      </p>
+      {!asking && (
+        <Button
+          onClick={() => setAsking(true)}
+          disabled={busy}
+          data-feature="delete-account"
+          color="bg-white"
+        >
+          <Trash2 size={18} aria-hidden="true" /> Delete my account
+        </Button>
+      )}
+      {asking && (
+        <form onSubmit={submit} className="bg-white border-2 border-black p-4 space-y-3 text-sm">
+          <p>
+            Want to keep your tasks?{' '}
+            <button
+              type="button"
+              onClick={onExport}
+              disabled={busy}
+              className="underline font-bold"
+            >
+              Export them first
+            </button>
+          </p>
+          <label className="block">
+            Your password, to confirm
+            <input
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              required
+              autoFocus
+              className="w-full p-2 border-2 border-black"
+            />
+          </label>
+          <div className="flex flex-wrap gap-3">
+            <Button type="submit" disabled={busy} color="bg-[#FF8B8B]">
+              Delete everything
+            </Button>
+            <Button onClick={() => setAsking(false)} disabled={busy} color="bg-white">
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+    </section>
+  )
+}
+
+// "Your data": take the whole board out as one file, add a file's tasks, or leave.
 export function DataDialog({ onClose, onImported }) {
   const fileInput = useRef(null)
   const [busy, setBusy] = useState(false)
@@ -126,6 +202,8 @@ export function DataDialog({ onClose, onImported }) {
           </div>
         )}
       </section>
+
+      <DeleteAccount busy={busy} run={run} onExport={download} />
 
       <div aria-live="polite" className="text-sm font-bold empty:hidden">
         {busy && <Loader2 className="animate-spin" size={18} aria-label="Working" />}

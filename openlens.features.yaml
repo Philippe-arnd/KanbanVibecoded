@@ -181,3 +181,13 @@ features:
     requires: [board]
     server: ['GET /api/v1/tokens', 'POST /api/v1/tokens', 'DELETE /api/v1/tokens/:id']
     paths: ['client/src/components/TokensDialog.jsx', 'server/v1/tokens.js']
+  - key: delete-account
+    name: Delete my account
+    purpose: Leave without leaving data behind.
+    area: Data
+    entry:
+      selectors: ['[data-feature="delete-account"]']
+    success: account_deleted
+    requires: [board]
+    server: ['POST /api/auth/delete-user']
+    paths: ['client/src/components/DataDialog.jsx', 'server/account-deletion.js']
