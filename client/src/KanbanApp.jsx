@@ -19,6 +19,7 @@ import { KanbanColumn } from './components/KanbanColumn'
 import { TaskCard } from './components/TaskCard'
 import { BoardHeader } from './components/BoardHeader'
 import { useToast } from './components/toast-context'
+import { SOURCE_URL } from './source'
 import { useAuth } from './hooks/useAuth'
 import { useTasks } from './hooks/useTasks'
 import { useInstallApp } from './hooks/useInstallApp'
@@ -243,12 +244,12 @@ export default function KanbanApp() {
         <p className="inline-flex items-center gap-2 text-black/30 text-sm font-bold">
           <span>© {new Date().getFullYear()} - </span>
           <a
-            href="https://github.com/Philippe-arnd/KanbanVibecoded"
+            href={SOURCE_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-1 hover:text-black/60 transition-colors"
           >
-            Kanban Vibecodé <Code size={16} />
+            Source code (AGPL-3.0) <Code size={16} />
           </a>
         </p>
       </footer>

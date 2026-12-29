@@ -96,17 +96,17 @@ node --test server/tests/test-rls.js  # RLS isolation tests (needs a Postgres, s
 
 7 GitHub Actions workflows active on `main`:
 
-| Workflow               | Trigger                                 | Purpose                                             |
-| ---------------------- | --------------------------------------- | --------------------------------------------------- |
-| Build check | Push to main/dev | Build only |
-| CI | PR → main / dev | All the checks below, ending with `gate` |
-| Security & Performance | In CI | Secret scan, SAST, bundle size |
-| Dependency Review | In CI | CVE and license compliance |
+| Workflow               | Trigger                                  | Purpose                                             |
+| ---------------------- | ---------------------------------------- | --------------------------------------------------- |
+| Build check            | Push to main/dev                         | Build only                                          |
+| CI                     | PR → main / dev                          | All the checks below, ending with `gate`            |
+| Security & Performance | In CI                                    | Secret scan, SAST, bundle size                      |
+| Dependency Review      | In CI                                    | CVE and license compliance                          |
 | Docker Validation      | In CI (Docker files), main, release tags | Docker build + Trivy CVE scan + SBOM + health check |
-| Auto Merge             | All checks green                        | Squash merge                                        |
-| OpenLens release       | Merge to main                           | Records the release in OpenLens (verdicts, notes)   |
-| Weekly pipeline        | Sundays 03:00 UTC                       | Full PR pipeline on `main`, Docker via compose      |
-| Release                | Manual dispatch                         | Tag `YYYY.MM.DD` + changelog + GitHub release       |
+| Auto Merge             | All checks green                         | Squash merge                                        |
+| OpenLens release       | Merge to main                            | Records the release in OpenLens (verdicts, notes)   |
+| Weekly pipeline        | Sundays 03:00 UTC                        | Full PR pipeline on `main`, Docker via compose      |
+| Release                | Manual dispatch                          | Tag `YYYY.MM.DD` + changelog + GitHub release       |
 
 ---
 
@@ -122,4 +122,6 @@ node --test server/tests/test-rls.js  # RLS isolation tests (needs a Postgres, s
 
 ## 📄 License
 
-© 2026 — [Kanban Vibecodé](https://github.com/Philippe-arnd/KanbanVibecoded)
+[GNU AGPL-3.0](LICENSE). You can run, change and share it. If you offer a changed version over a network, you must offer its source too: set `VITE_SOURCE_URL` so that the link in the app points to it. Releases before 2026-12-29 were published under the MIT licence and stay available under it.
+
+[Contributing](CONTRIBUTING.md) · [Report a security flaw](SECURITY.md) · [What we learned](docs/lessons.md)
