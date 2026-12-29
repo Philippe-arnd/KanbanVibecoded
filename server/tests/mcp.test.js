@@ -43,10 +43,11 @@ describe('MCP server', () => {
   })
 
   it('shows read tokens the read tool only', async () => {
-    expect((await read.listTools()).tools.map((t) => t.name)).toEqual(['list_tasks'])
+    expect((await read.listTools()).tools.map((t) => t.name)).toEqual(['list_tasks', 'show_board'])
     const { tools } = await write.listTools()
     expect(tools.map((t) => t.name)).toEqual([
       'list_tasks',
+      'show_board',
       'create_task',
       'update_task',
       'move_task',
@@ -59,6 +60,34 @@ describe('MCP server', () => {
       .catch(() => ({ isError: true }))
     expect(refused.isError).toBe(true)
     expect((await call(read, 'list_tasks', { completed: 'all' })).tasks).toEqual([])
+  })
+
+  it('shows a board described by settings, with a page that needs nothing from outside', async () => {
+    const other = await instance.signUp()
+    const mine = await connect(await newToken(other, 'write'))
+    const b = await call(mine, 'create_task', { title: 'Bank', column: 'week', board: 'perso' })
+    const a = await call(mine, 'create_task', { title: 'Accounts', column: 'week' })
+    await call(mine, 'create_task', { title: 'Someday', column: 'later' })
+
+    const week = await call(mine, 'show_board', {
+      heading: 'Ma semaine',
+      columns: ['week', 'today'],
+      sortBy: 'title',
+    })
+    expect(week.groups.map((g) => [g.key, g.tasks.map((t) => t.id)])).toEqual([
+      ['today', []],
+      ['week', [a.id, b.id]],
+    ])
+    // The answer holds the settings: the page sends them back to refresh
+    expect(await call(mine, 'show_board', week.view)).toEqual(week)
+    const byBoard = await call(mine, 'show_board', { groupBy: 'board', search: 'bank' })
+    expect(byBoard.groups.map((g) => g.tasks.length)).toEqual([0, 1])
+
+    const tool = (await mine.listTools()).tools.find((t) => t.name === 'show_board')
+    const { contents } = await mine.readResource({ uri: tool._meta.ui.resourceUri })
+    expect(contents[0].mimeType).toBe('text/html;profile=mcp-app')
+    expect(contents[0].text).toContain('const App = ')
+    expect(contents[0].text).not.toMatch(/<(script|link|img)[^>]+(src|href)=/)
   })
 
   it('creates, lists today, moves to the week, completes, deletes', async () => {

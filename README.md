@@ -31,7 +31,7 @@
 - **Undo instead of confirm** — deleting a task or clearing a column shows a toast with Undo
 - **Encryption at rest** — task titles stored with AES-256-GCM, one key per user derived from `TASKS_ENCRYPTION_KEY` (server-side, never sent to the browser)
 - **RLS isolation** — PostgreSQL Row Level Security enforces per-user data boundaries at the database level
-- **Open to agents and scripts** — MCP server and documented API, personal tokens (read-only if you like), an activity log, and a 30-day trash to undo what they did
+- **Open to agents and scripts** — connect claude.ai or another assistant in one click (MCP), with the board drawn in the conversation; documented API with personal tokens; read-only if you like, an activity log, and a 30-day trash to undo what they did
 - **Bring your own front-end** — the official app uses the public API and nothing else; so can yours
 - **No lock-in** — export and import in an open format, automatic mirror to your own disk, self-hosting, account deletion that leaves nothing behind
 - **Private by default** — anonymous statistics on our instance, none on yours. [What is collected](https://kanban.philapps.com/privacy)

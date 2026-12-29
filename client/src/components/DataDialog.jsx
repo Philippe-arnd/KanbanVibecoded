@@ -29,8 +29,8 @@ function DeleteAccount({ busy, run, onExport }) {
     <section data-feature="delete-account" className="space-y-3 border-t-2 border-black pt-6">
       <h3 className="font-bold">Delete my account</h3>
       <p className="text-sm">
-        Deletes your account and everything in it at once: tasks, trash, API tokens, activity.
-        Nobody can undo it.{' '}
+        Deletes your account and everything in it at once: tasks, trash, API tokens, connected
+        applications, activity. Nobody can undo it.{' '}
         {isHosted()
           ? 'Backups made before stay encrypted: 14 days on the server, and with no end date yet on the backup storage.'
           : 'Backups made before may still hold it: ask the person who hosts this instance for how long.'}
