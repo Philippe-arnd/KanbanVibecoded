@@ -40,6 +40,8 @@ regexes = [
   '''(?i)(test|placeholder|example|dummy|ci)''',
   '''\$\{\{[^}]+\}\}''',
   '''\$\{[A-Z_]+\}''',
+  # made at run time, not a value
+  '''randomBytes\(''',
 ]
 
 [[rules]]
