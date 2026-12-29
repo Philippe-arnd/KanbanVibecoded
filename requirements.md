@@ -16,6 +16,7 @@ The system must secure access to user data.
 - **FR-AUTH-04**: The user must be able to request a password reset if forgotten (email link).
 - **FR-AUTH-05**: The logged-in user must be able to change their password via the interface.
 - **FR-AUTH-06**: The user must be able to log out of their session.
+- **FR-AUTH-07**: The user must be able to delete their account, with their password. Everything they own is deleted at once.
 
 ### 2.2 Task Management (CRUD)
 
@@ -52,6 +53,20 @@ The application must allow separating life contexts.
 - **FR-ASST-02**: The assistant must analyze the context (time, number of tasks in progress/completed) to display relevant messages (encouragement, overload alerts, etc.).
 - **FR-ASST-03**: The assistant must have interactive animations on hover.
 
+### 2.6 Data Ownership
+
+- **FR-DATA-01**: The user must be able to export the whole board as one readable file in a documented format, and import it into any instance without duplicates.
+- **FR-DATA-02**: Deleted tasks must stay in a trash for 30 days and be restorable.
+- **FR-DATA-03**: The user must see which app, script or agent changed their board in the last 90 days, and be able to undo its deletions.
+- **FR-DATA-04**: The user must be able to mirror their board automatically to a place they control.
+
+### 2.7 Openness
+
+- **FR-API-01**: Everything the web app does with tasks must be possible through a documented, versioned API. Within a version, changes are additive only.
+- **FR-API-02**: The user must be able to create and revoke personal tokens, read-only or read and write, with an expiry. A token never reaches the account.
+- **FR-API-03**: An AI agent must be able to read and manage a board through MCP, with the same tokens and rules.
+- **FR-API-04**: Anyone must be able to host the app without our infrastructure, a mail server or an account of ours.
+
 ## 3. Non-Functional Requirements
 
 ### 3.1 User Interface (UI/UX)
@@ -75,6 +90,11 @@ The application must allow separating life contexts.
 
 - **NFR-SEC-01**: Task data must be protected by security rules (RLS - Row Level Security) ensuring that only the creator can read or modify their tasks.
 - **NFR-SEC-02**: Task titles and subtasks are encrypted at rest (AES-256-GCM, per-user keys derived from a server-side master key that never reaches the browser).
+
+### 3.5 Privacy
+
+- **NFR-PRIV-01**: Usage statistics must be anonymous: no account id, no task text, no cookie, no recording. A page says exactly what is collected and kept.
+- **NFR-PRIV-02**: An instance without analytics settings must send nothing to anyone.
 
 ## 4. Technical Stack
 
