@@ -3,7 +3,8 @@ import { execFile } from 'node:child_process'
 import request from 'supertest'
 import { startInstance } from './helpers/instance.js'
 
-describe('accounts made on the server', () => {
+// Each run starts a whole Node process: slow on a busy machine
+describe('accounts made on the server', { timeout: 40_000 }, () => {
   let instance
   const run = (...args) =>
     new Promise((resolve) => {

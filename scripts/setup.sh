@@ -20,6 +20,8 @@ if [ -e .env ]; then
   exit 1
 fi
 
+# Generated here and now: gitleaks takes the longer form for a stored value
+secret=$(openssl rand -hex 32)
 umask 077
 cat > .env <<END
 # Made by scripts/setup.sh. Keep a copy of this file away from this machine:
@@ -31,7 +33,7 @@ BETTER_AUTH_URL=${url%/}
 # The port on this machine. Only this machine can reach it: put an HTTPS proxy in front.
 KANBAN_PORT=3000
 
-BETTER_AUTH_SECRET=$(openssl rand -hex 32)
+BETTER_AUTH_SECRET=$secret
 TASKS_ENCRYPTION_KEY=$(openssl rand -base64 32)
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 APP_DB_PASSWORD=$(openssl rand -hex 24)

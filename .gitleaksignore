@@ -4,3 +4,4 @@ da845d81dadc58554978b12e4cf18f65c854f555:docker-compose.yml:jwt-better-auth-secr
 eeb3be6ba406dd2c103562074ccc3154160e4a37:docker-compose.yml:jwt-better-auth-secret:10
 # Generated at each start (randomBytes), not a value.
 50ff1f6048e4efd902bcc97db472674e8afd6ac4:scripts/sandbox.js:jwt-better-auth-secret:33
+fb6171a06ba08377b423b3ca332e50cea7d07f2d:scripts/setup.sh:jwt-better-auth-secret:34

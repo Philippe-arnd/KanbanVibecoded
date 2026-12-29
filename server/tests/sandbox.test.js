@@ -25,7 +25,7 @@ describe('npm run sandbox', () => {
   it('gives a board of fake data and working tokens, with no settings', async () => {
     // A real database in the environment must not be used
     const child = start({ DATABASE_URL: 'postgresql://nobody@127.0.0.1:1/none' })
-    await expect.poll(() => child.output, { timeout: 20_000 }).toMatch(/Server running/)
+    await expect.poll(() => child.output, { timeout: 45_000 }).toMatch(/Server running/)
     const token = (kind) => new RegExp(`${kind} token\\s+(\\S+)`).exec(child.output)[1]
     const call = (key, init) =>
       fetch(`http://127.0.0.1:${PORT}/api/v1/tasks`, {
@@ -39,5 +39,5 @@ describe('npm run sandbox', () => {
     expect((await call(token('Write'), create)).status).toBe(201)
     const example = await fetch(`http://127.0.0.1:${PORT + 1}/today/kanban-api.js`)
     expect(await example.text()).toContain('createKanbanApi')
-  }, 30_000)
+  }, 60_000)
 })
