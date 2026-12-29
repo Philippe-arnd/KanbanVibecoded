@@ -37,7 +37,7 @@ Object.assign(process.env, {
   SERVER_PORT: String(PORT),
   SERVER_HOST: HOST,
   BETTER_AUTH_URL: app,
-  BETTER_AUTH_SECRET: randomBytes(32).toString('base64'),
+  BETTER_AUTH_SECRET: randomBytes(32).toString('base64'), // gitleaks:allow (made at each start)
   TASKS_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
   SMTP_HOST: '',
   OPENLENS_HOST: '',
