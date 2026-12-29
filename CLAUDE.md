@@ -58,6 +58,9 @@ RLS isolation is implemented via a **`withRLS(userId, callback)`** helper that w
 
 Better Auth (`server/auth.js`) with Drizzle adapter. Email verification and password reset use Nodemailer (SMTP). The auth schema tables (`user`, `session`, `account`, `verification`) are defined in `server/db/schema.js` alongside the `tasks` table.
 
+- **Deleting an account** (`server/account-deletion.js`): better-auth's `deleteUser`, password always required. Every table that references `user` in `schema.js` is emptied for that person in one transaction. **A new user-owned table must declare `.references(() => user.id)`**, or it is missed.
+- `server/accounts.js` makes a verified account without email (sandbox, seed, `scripts/create-user.js`).
+
 ### Task Encryption
 
 Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and subtask titles are stored as `v1:` + AES-256-GCM, with one key per user derived (HKDF) from `TASKS_ENCRYPTION_KEY`. The routes encrypt on write (`encryptTaskFields`) and decrypt on read (`decryptTask`); the browser sends and receives plain text over HTTPS and never sees a key. This protects a leaked database or backup, not a compromised server.

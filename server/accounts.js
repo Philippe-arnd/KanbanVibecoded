@@ -1,5 +1,6 @@
 // Accounts made on the server, by whoever runs it: scripts/create-user.js
 // (an instance without a mail server), the seed user and the sandbox.
+// Deleting one is in account-deletion.js.
 import { eq } from 'drizzle-orm'
 import { auth } from './auth.js'
 import { db } from './db/index.js'

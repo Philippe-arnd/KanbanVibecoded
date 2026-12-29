@@ -3,6 +3,7 @@ import assert from 'node:assert'
 import pg from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { withRLS } from '../db/index.js'
+import { deleteEverythingOf } from '../account-deletion.js'
 import { user, tasks, activity } from '../db/schema.js'
 import * as schema from '../db/schema.js'
 import { eq, sql } from 'drizzle-orm'
@@ -120,5 +121,20 @@ describe('PostgreSQL Row Level Security (RLS) Isolation', () => {
       withRLS(userB.id, (tx) => tx.insert(activity).values(entry)),
       (e) => /row-level security/.test(e.cause?.message ?? e.message)
     )
+  })
+
+  // Last: User A is gone afterwards
+  it('should delete everything User A owns with the app role, and nothing of User B', async () => {
+    await withRLS(userB.id, (tx) =>
+      tx.insert(tasks).values({ title: 'Task for User B', userId: userB.id, position: 1 })
+    )
+    await deleteEverythingOf(userA.id)
+    const left = async (table, column, id) =>
+      (await dbAdmin.select().from(table).where(eq(column, id))).length
+    assert.strictEqual(await left(tasks, tasks.userId, userA.id), 0)
+    assert.strictEqual(await left(activity, activity.userId, userA.id), 0)
+    assert.strictEqual(await left(user, user.id, userA.id), 0)
+    assert.strictEqual(await left(tasks, tasks.userId, userB.id), 1)
+    assert.strictEqual(await left(user, user.id, userB.id), 1)
   })
 })
