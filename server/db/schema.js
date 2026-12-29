@@ -7,6 +7,8 @@ import {
   bigserial,
   doublePrecision,
   index,
+  uniqueIndex,
+  uuid,
 } from 'drizzle-orm/pg-core'
 
 export const user = pgTable('user', {
@@ -80,6 +82,9 @@ export const tasks = pgTable(
   'tasks',
   {
     id: bigserial('id', { mode: 'number' }).primaryKey(),
+    // Stable identity, kept across instances by export and import: `id` is a
+    // sequence, so task 12 here and task 12 elsewhere are different tasks.
+    uid: uuid('uid').notNull().defaultRandom(),
     title: text('title').notNull(),
     columnId: text('columnId').notNull().default('today'),
     completed: boolean('completed').default(false),
@@ -94,5 +99,7 @@ export const tasks = pgTable(
   (t) => [
     // GET /api/tasks: one user's tasks in board order
     index('tasks_user_id_position_idx').on(t.userId, t.position),
+    // Per user, not global: two accounts of one instance may import the same file.
+    uniqueIndex('tasks_user_id_uid_idx').on(t.userId, t.uid),
   ]
 )

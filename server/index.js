@@ -4,6 +4,8 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { toNodeHandler } from 'better-auth/node'
 import { auth } from './auth.js'
+import { getSession } from './session.js'
+import { v1 } from './v1/index.js'
 import { withRLS, closeDb, pingDb } from './db/index.js'
 import { tasks } from './db/schema.js'
 import { and, asc, eq, inArray } from 'drizzle-orm'
@@ -108,10 +110,6 @@ app.use(
   })
 )
 
-// Above the largest task validation.js accepts (a 4000-character title and
-// 200 subtasks of up to 4000 characters, JSON-escaped).
-app.use(express.json({ limit: '4mb' }))
-
 // API request log (the health probe and static files are left out: OpenLens
 // has their stats, and they drowned the Coolify logs).
 app.use('/api', (req, res, next) => {
@@ -119,6 +117,14 @@ app.use('/api', (req, res, next) => {
     console.log(`${new Date().toISOString()} - ${req.method} /api${req.path}`)
   next()
 })
+
+// The versioned API has its own body parsers (an import is larger than a task):
+// it must come before the global one.
+app.use('/api/v1', v1)
+
+// Above the largest task validation.js accepts (a 4000-character title and
+// 200 subtasks of up to 4000 characters, JSON-escaped).
+app.use(express.json({ limit: '4mb' }))
 
 // Healthcheck for Coolify
 // Docker HEALTHCHECK and Coolify's rolling update both wait on this: it checks
@@ -139,24 +145,6 @@ app.get('/api/health', async (req, res) => {
 
 // Auth routes
 app.all(/^\/api\/auth\/.*/, toNodeHandler(auth))
-
-// Middleware to check session
-const getSession = async (req, res, next) => {
-  try {
-    const session = await auth.api.getSession({
-      headers: req.headers,
-    })
-    if (!session) {
-      return res.status(401).json({ error: 'Unauthorized' })
-    }
-    req.user = session.user
-    next()
-  } catch (e) {
-    console.error('Session check error', e)
-    lensCapture(e, req)
-    res.status(500).json({ error: 'Internal Server Error' })
-  }
-}
 
 // Validates :id before any database work (a non-numeric id used to reach
 // Postgres and come back as a 500).

@@ -366,5 +366,6 @@ export function useTasks(session, { onError } = {}) {
     flushTask,
     flushPending,
     moveTask,
+    reload: fetchTasks,
   }
 }

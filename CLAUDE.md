@@ -65,6 +65,13 @@ Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and 
 - Before v1 (#203, 2026-12-19) the browser encrypted with crypto-js and a key baked into the public bundle. Every task was re-encrypted at that deploy and the legacy code, key and backup table are gone (migration 0001). `server/db/encrypt-tasks.js` stays as a boot-time safety net: it encrypts any row still in clear (backup in `tasks_backup_pre_v1` first).
 - A row that does not decrypt is returned as `(unreadable task)` (and reported to OpenLens) rather than failing the board.
 
+### Versioned API and board file
+
+- `server/v1/` — the versioned API (`/api/v1`), mounted before the global body parser because each route sets its own size limit. Throw `ApiError(status, code, message)` from a route; `v1Errors` answers `{ error: { code, message } }`. Changes within v1 are additive only. The unversioned `/api/tasks` routes stay for already-loaded bundles.
+- `server/board-file.js` — the export file: Zod schema, builder, parser. **A newer app always reads older versions.** Tasks are identified by `uid` (UUID, unique per user), never by the `bigserial` id, which collides across instances. An import skips the tasks already there, in one transaction.
+- `docs/board-file.schema.json` is generated: `npm run docs:generate`, checked by a test.
+- `server/tests/helpers/instance.js` starts the real app and sign-in on an in-memory Postgres (PGlite), no Docker. One superuser role: RLS itself is tested by `test-rls.js` only.
+
 ### Frontend State
 
 - `client/src/hooks/useTasks.js` — All task CRUD, drag-drop reordering, and API calls. Callbacks are stable (`useCallback` + a ref to the latest tasks) so the memoized columns and cards do not re-render. A failed write calls `onError` (a toast) and reloads the board from the server. Details-modal edits are debounced (600 ms) and flushed on close and `pagehide`. Deletions (one task, or "Clean") are sent after a 5 s undo delay as one `DELETE /api/tasks`; the toast's Undo cancels them. Tested in `useTasks.test.jsx`.

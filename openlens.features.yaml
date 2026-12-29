@@ -140,3 +140,23 @@ features:
     success: app_installed
     requires: [board]
     paths: ['client/src/hooks/useInstallApp.js', 'client/src/components/SettingsMenu.jsx']
+  - key: export-board
+    name: Export the board
+    purpose: Take everything out as one readable file; the proof that data is not locked in.
+    area: Data
+    entry:
+      selectors: ['[data-feature="export-board"]']
+    success: board_exported
+    requires: [board]
+    server: ['GET /api/v1/export']
+    paths: ['client/src/components/DataDialog.jsx', 'server/board-file.js']
+  - key: import-board
+    name: Import an exported board
+    purpose: Bring a board from another instance; adds tasks, never replaces.
+    area: Data
+    entry:
+      selectors: ['[data-feature="import-board"]']
+    success: board_imported
+    requires: [board]
+    server: ['POST /api/v1/import']
+    paths: ['client/src/components/DataDialog.jsx', 'server/v1/board-file.js']

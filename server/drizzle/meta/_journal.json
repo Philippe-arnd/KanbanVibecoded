@@ -15,6 +15,13 @@
       "when": 1797673263818,
       "tag": "0001_drop_pre_v1_backup",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798546450644,
+      "tag": "0002_task_uid",
+      "breakpoints": true
     }
   ]
 }

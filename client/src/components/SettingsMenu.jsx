@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Settings, KeyRound, Download, LogOut } from 'lucide-react'
+import { Settings, KeyRound, Database, Download, LogOut } from 'lucide-react'
 
-// The gear menu of the board header: password, install, sign out.
-export function SettingsMenu({ canInstall, onChangePassword, onInstall, onLogout }) {
+// The gear menu of the board header: password, data, install, sign out.
+export function SettingsMenu({ canInstall, onChangePassword, onOpenData, onInstall, onLogout }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
 
@@ -53,6 +53,14 @@ export function SettingsMenu({ canInstall, onChangePassword, onInstall, onLogout
             className="p-3 text-left hover:bg-[#89CFF0] flex items-center gap-3 border-b-2 border-black transition-colors font-medium"
           >
             <KeyRound size={18} /> <span>Password</span>
+          </button>
+          <button
+            role="menuitem"
+            onClick={item(onOpenData)}
+            data-openlens-ignore
+            className="p-3 text-left hover:bg-[#FFDF91] flex items-center gap-3 border-b-2 border-black transition-colors font-medium"
+          >
+            <Database size={18} /> <span>Your data</span>
           </button>
           {canInstall && (
             <button
