@@ -2,3 +2,5 @@
 # These are shell variable references (${VAR}), not real secrets.
 da845d81dadc58554978b12e4cf18f65c854f555:docker-compose.yml:jwt-better-auth-secret:13
 eeb3be6ba406dd2c103562074ccc3154160e4a37:docker-compose.yml:jwt-better-auth-secret:10
+# Generated at each start (randomBytes), not a value.
+50ff1f6048e4efd902bcc97db472674e8afd6ac4:scripts/sandbox.js:jwt-better-auth-secret:33
