@@ -163,8 +163,8 @@ app.get('/api/health', async (req, res) => {
   res.json({ status: 'ok' })
 })
 
-// Auth routes
-app.all(/^\/api\/auth\/.*/, toNodeHandler(auth))
+// Auth routes, and the public documents that tell an MCP client how to connect
+app.all([/^\/api\/auth\/.*/, /^\/\.well-known\/oauth-.*/], toNodeHandler(auth))
 
 // Validates :id before any database work (a non-numeric id used to reach
 // Postgres and come back as a 500).
@@ -345,7 +345,7 @@ app.use(
 )
 
 // The client routes (client/src/App.jsx): '/' is served by express.static above,
-// '/app', '/login', '/reset-password' and '/privacy' get React's index.html. Keep this list in step with App.jsx.
+// '/app', '/login', '/connect', '/reset-password' and '/privacy' get React's index.html. Keep this list in step with App.jsx.
 app.get(
   [
     '/',
@@ -353,6 +353,8 @@ app.get(
     '/app/',
     '/login',
     '/login/',
+    '/connect',
+    '/connect/',
     '/reset-password',
     '/reset-password/',
     '/privacy',

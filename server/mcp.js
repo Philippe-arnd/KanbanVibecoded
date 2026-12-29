@@ -1,6 +1,7 @@
-// The MCP server, on /mcp: lets an AI agent read and manage a board with a
-// personal access token. Same rules and same data layer as the v1 API
-// (tasks-service.js); fewer, task-level tools.
+// The MCP server, on /mcp: lets an AI agent read and manage a board, with a
+// personal access token or as an application the person connected (oauth.js).
+// Same rules and same data layer as the v1 API (tasks-service.js); fewer,
+// task-level tools.
 //
 // Stateless: a fresh server per request, no session to keep, so it survives
 // deploys. Both generations of clients are served (2026-07-28 and earlier):
@@ -13,6 +14,7 @@ import { lensCapture } from './openlens.js'
 import { TRASH_DAYS } from './maintenance.js'
 import { MAX_SUBTASKS, MAX_TITLE } from './validation.js'
 import * as service from './tasks-service.js'
+import { authenticateOAuth, challenge } from './oauth.js'
 import { authenticate, clientName } from './v1/auth.js'
 import { ApiError } from './v1/errors.js'
 import * as s from './v1/schemas.js'
@@ -175,7 +177,7 @@ const TOOLS = [
 ]
 
 const READ_ONLY = `
-- This token can only read. To change anything, the person needs a token with write access (in the app: Settings, API tokens).`
+- You can only read. To change anything, the person must give write access: connect again and allow changes, or make a token with write access (in the app: Settings, API tokens).`
 
 const text = (value) => [{ type: 'text', text: value }]
 
@@ -222,22 +224,25 @@ const handle = toNodeHandler(createMcpHandler(createServer, { onerror }), { oner
  * send no Origin; a page of another site is refused, as the spec asks.
  */
 export const mcp = (isAllowedOrigin) => [
-  (req, res, next) => {
+  async (req, res, next) => {
     if (!isAllowedOrigin(req.get('origin'))) {
       throw new ApiError(403, 'forbidden_origin', 'MCP is not open to web pages. Use /api/v1.')
     }
     // Only a token: the browser's session never opens this door.
     if (req.get('authorization') === undefined) {
-      res.set('WWW-Authenticate', 'Bearer')
+      res.set('WWW-Authenticate', await challenge())
       throw new ApiError(
         401,
         'unauthorized',
-        'Send "Authorization: Bearer <token>". Create the token in the app: Settings, API tokens.'
+        'Connect your account, or send "Authorization: Bearer <token>" with a token made in the app: Settings, API tokens.'
       )
     }
     next()
   },
-  authenticate,
+  (req, res, next) =>
+    /^Bearer\s+kbn_/i.test(req.get('authorization'))
+      ? authenticate(req, res, next)
+      : authenticateOAuth(req, res, next),
   async (req, res) => {
     const client = clientName(req.get('x-client') ?? req.get('user-agent'))
     const ctx = {

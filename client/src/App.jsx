@@ -8,6 +8,8 @@ const loadKanbanApp = () => import('./KanbanApp')
 const KanbanApp = lazy(loadKanbanApp)
 // Rarely opened: its own chunk.
 const Privacy = lazy(() => import('./Privacy').then((m) => ({ default: m.Privacy })))
+// Opened by claude.ai and the like, not from the app
+const Connect = lazy(() => import('./Connect').then((m) => ({ default: m.Connect })))
 import { Login } from './Login'
 import { ResetPassword } from './ResetPassword'
 import { wasSignedIn } from './hooks/useAuth'
@@ -29,6 +31,9 @@ export function App() {
 
           {/* Where the reset email's link lands, with ?token=… */}
           <Route path="/reset-password" element={<ResetPassword />} />
+
+          {/* "Allow this application?", with the signed request in the address */}
+          <Route path="/connect" element={<Connect />} />
 
           <Route path="/privacy" element={<Privacy />} />
 

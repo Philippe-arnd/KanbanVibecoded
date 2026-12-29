@@ -60,7 +60,7 @@ describe('deleting an account', () => {
     )
     // The columns named user_id without a declared reference would be missed
     const { rows: columns } = await instance.pg.query(
-      `SELECT table_name AS name FROM information_schema.columns
+      `SELECT DISTINCT table_name AS name FROM information_schema.columns
        WHERE table_schema = 'public' AND column_name IN ('user_id', 'reference_id')`
     )
     expect(columns.map((r) => r.name).sort()).toEqual(rows.map((r) => r.name).sort())

@@ -137,7 +137,7 @@ describe('MCP server', () => {
     const body = { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }
     const cookie = await me.agent.post('/mcp').send(body)
     expect(cookie.status).toBe(401)
-    expect(cookie.headers['www-authenticate']).toBe('Bearer')
+    expect(cookie.headers['www-authenticate']).toContain('resource_metadata')
     const bad = await request(http).post('/mcp').set('Authorization', 'Bearer kbn_no').send(body)
     expect(bad.status).toBe(401)
     const token = await newToken(me, 'read')

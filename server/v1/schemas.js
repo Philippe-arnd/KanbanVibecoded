@@ -194,6 +194,17 @@ export const createToken = z.strictObject({
 export const createdToken = tokenFields.extend({
   token: z.string().describe('The token itself. Shown once.'),
 })
+export const connectionList = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string().describe('What the application calls itself.'),
+      host: z.string().describe('The site that vouches for it.'),
+      access: z.enum(['read', 'write']),
+      createdAt: timestamp,
+    })
+  ),
+})
 export const tokenParams = z.object({ id: z.string().max(64) })
 export const taskParams = z.object({ id })
 export const ok = z.object({ ok: z.literal(true) })
