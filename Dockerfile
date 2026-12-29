@@ -1,5 +1,5 @@
 # Build stage
-FROM node:26-alpine AS build
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -8,6 +8,9 @@ COPY . .
 ARG VITE_OPENLENS_HOST
 ARG VITE_OPENLENS_KEY
 ARG SOURCE_COMMIT
+# Where the source of this build is (AGPL section 13): set it if you changed the app
+ARG VITE_SOURCE_URL
+ENV VITE_SOURCE_URL=$VITE_SOURCE_URL
 ENV VITE_OPENLENS_HOST=$VITE_OPENLENS_HOST
 ENV VITE_OPENLENS_KEY=$VITE_OPENLENS_KEY
 ENV SOURCE_COMMIT=$SOURCE_COMMIT
@@ -19,7 +22,7 @@ RUN mkdir -p /app/sourcemaps \
   && printf '%.7s' "$SOURCE_COMMIT" > /app/sourcemaps/RELEASE
 
 # Production stage
-FROM node:26-alpine
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 WORKDIR /app
 # Express and better-auth production mode (auth rate limiting, no stack traces)
 ENV NODE_ENV=production

@@ -10,6 +10,7 @@ import {
   MousePointer,
   WifiOff,
 } from 'lucide-react'
+import { SOURCE_URL } from './source'
 import { useAuth, wasSignedIn } from './hooks/useAuth'
 
 const FEATURES = [
@@ -121,7 +122,7 @@ export function Landing() {
               START NOW {'>'}
             </Link>
             <a
-              href="https://github.com/Philippe-arnd/KanbanVibecoded"
+              href={SOURCE_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="bg-[#E0EBDD] text-black text-xl font-bold py-4 px-10 border-2 border-black shadow-[6px_6px_0px_black] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none hover:bg-white transition-none"
@@ -167,14 +168,14 @@ export function Landing() {
 
         {/* FOOTER */}
         <div className="bg-[#E0EBDD] p-6 text-center border-t-2 border-black text-sm font-bold uppercase flex flex-col items-center gap-2">
-          <p>© 2026 Vibecodé Systems. All rights reserved.</p>
+          <p>© 2026 Vibecodé Systems. Free software, yours to run and change.</p>
           <a
-            href="https://github.com/Philippe-arnd/KanbanVibecoded"
+            href={SOURCE_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 hover:text-black/60 transition-colors"
           >
-            Kanban Vibecodé <Code size={16} />
+            Source code (AGPL-3.0) <Code size={16} />
           </a>
           <Link to="/privacy" className="underline hover:text-black/60">
             Privacy

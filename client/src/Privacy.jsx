@@ -1,8 +1,8 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { analyticsConfigured } from './openlens.js'
+import { SOURCE_URL } from './source'
 
-const SOURCE = 'https://github.com/Philippe-arnd/KanbanVibecoded'
 // Facts about hosting and commitments hold for the maintainer's own instance only.
 const HOSTED = 'kanban.philapps.com'
 
@@ -134,7 +134,7 @@ export function Privacy({
               </li>
               <li>
                 <strong>Check for yourself:</strong> the{' '}
-                <a href={SOURCE} className="underline font-bold" rel="noopener noreferrer">
+                <a href={SOURCE_URL} className="underline font-bold" rel="noopener noreferrer">
                   source code
                 </a>{' '}
                 is public.
@@ -145,7 +145,7 @@ export function Privacy({
                   <>
                     open an{' '}
                     <a
-                      href={`${SOURCE}/issues`}
+                      href={`${SOURCE_URL}/issues`}
                       className="underline font-bold"
                       rel="noopener noreferrer"
                     >
