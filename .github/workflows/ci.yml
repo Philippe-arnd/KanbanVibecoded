@@ -75,6 +75,25 @@ jobs:
       contents: read
       pull-requests: write
 
+  # Changes within /api/v1 are additive only: other people's clients depend on it.
+  api-contract:
+    name: API contract
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "$BASE"
+          if git show "$BASE:docs/openapi.json" > /tmp/before.json 2>/dev/null; then
+            node scripts/check-api-compat.js /tmp/before.json docs/openapi.json
+          else
+            echo "No API on the base branch yet."
+          fi
+
   # A job-level filter rather than `paths:`, which only filters whole workflows.
   changes:
     runs-on: ubuntu-latest
@@ -119,7 +138,15 @@ jobs:
         TASKS_ENCRYPTION_KEY=Y2ktZHVtbXkta2V5LWZvci10YXNrcy0zMmJ5dGVzISE=
 
   gate:
-    needs: [pr-validation, security-performance, dependency-review, changes, docker-validation]
+    needs:
+      [
+        pr-validation,
+        security-performance,
+        dependency-review,
+        api-contract,
+        changes,
+        docker-validation,
+      ]
     if: always()
     runs-on: ubuntu-latest
     steps:

@@ -41,6 +41,7 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=build /app/client/dist ./client/dist
 COPY --from=build /app/sourcemaps ./sourcemaps
 COPY server ./server
+COPY docs/openapi.json ./docs/openapi.json
 COPY scripts ./scripts
 RUN chown -R appuser:appgroup /app
 USER appuser

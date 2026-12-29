@@ -15,6 +15,16 @@ BEGIN
         WITH CHECK (user_id = current_setting('app.current_user_id', true));
     END IF;
 
-    -- Note: We are not enabling RLS on 'user', 'session', or 'account' tables 
+    -- Same rule for the activity log
+    ALTER TABLE "activity" ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE "activity" FORCE ROW LEVEL SECURITY;
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'activity_user_isolation_policy') THEN
+        CREATE POLICY activity_user_isolation_policy ON "activity"
+        FOR ALL
+        USING (user_id = current_setting('app.current_user_id', true))
+        WITH CHECK (user_id = current_setting('app.current_user_id', true));
+    END IF;
+
+    -- Note: We are not enabling RLS on 'user', 'session', 'account' or 'apikey' tables 
     -- to avoid interfering with Better Auth's internal operations during authentication.
 END $$;
