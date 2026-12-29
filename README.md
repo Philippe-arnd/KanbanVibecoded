@@ -76,11 +76,13 @@ npm ci
 npm run sandbox
 ```
 
-**Run it for real** (Docker):
+**Run it for real** (Docker, nothing to build):
 
 ```bash
+mkdir kanban && cd kanban
+curl -fsSL https://github.com/Philippe-arnd/KanbanVibecoded/releases/latest/download/kanban-selfhost.tar.gz | tar -xz
 ./scripts/setup.sh
-docker compose up -d --build --wait
+docker compose up -d --wait
 docker compose exec app node scripts/create-user.js you@example.org
 ```
 
@@ -114,22 +116,22 @@ node --test server/tests/test-rls.js  # RLS isolation tests (needs a Postgres, s
 | CI                     | PR → main / dev                          | All the checks below, ending with `gate`                       |
 | Security & Performance | In CI                                    | Secret scan, SAST, bundle size                                 |
 | Dependency Review      | In CI                                    | CVE and license compliance                                     |
-| Self-hosting           | In CI                                    | Follows the self-hosting and restore guides from a clean clone |
+| Self-hosting           | In CI                                    | Follows the self-hosting and restore guides in an empty folder |
 | Docker Validation      | In CI (Docker files), main, release tags | Docker build + Trivy CVE scan + SBOM + health check            |
 | Auto Merge             | All checks green                         | Squash merge                                                   |
 | OpenLens release       | Merge to main                            | Records the release in OpenLens (verdicts, notes)              |
 | Weekly pipeline        | Sundays 03:00 UTC                        | Full PR pipeline on `main`, Docker via compose                 |
-| Release                | Manual dispatch                          | Tag `YYYY.MM.DD` + changelog + GitHub release                  |
+| Release                | Manual dispatch                          | Tag `YYYY.MM.DD` + changelog + GitHub release + Docker image   |
 
 ---
 
 ## ☁️ Deployment
 
-| You have                                                  | Use                                                                                           |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| A machine with Docker                                     | [Docker Compose](docs/self-hosting.md#1-start): app and database, secrets made for you        |
-| A platform that builds a Dockerfile (Coolify, Dokploy, …) | [The Dockerfile and a Postgres](docs/self-hosting.md#on-a-platform-or-with-your-own-postgres) |
-| A managed Postgres                                        | [The same, with two database roles](docs/self-hosting.md#a-managed-database)                  |
+| You have                                              | Use                                                                                                          |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| A machine with Docker                                 | [Docker Compose](docs/self-hosting.md#1-start): app and database, secrets made for you, HTTPS if you want it |
+| A platform that runs containers (Coolify, Dokploy, …) | [The image or the Dockerfile, and a Postgres](docs/self-hosting.md#on-a-platform-or-with-your-own-postgres)  |
+| A managed Postgres                                    | [The same, with two database roles](docs/self-hosting.md#a-managed-database)                                 |
 
 Whatever you choose: serve it over `https://` (sign-in needs it), and keep a copy of `TASKS_ENCRYPTION_KEY` away from the server.
 

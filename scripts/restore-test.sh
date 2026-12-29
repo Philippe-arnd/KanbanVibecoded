@@ -63,8 +63,12 @@ if ! docker exec -i "$name" pg_restore -U postgres -d restored --no-owner --exit
 fi
 
 # The check runs in the app's image, which has the code and its dependencies
-image=${KANBAN_IMAGE:-kanban-restore-check}
-if [ -z "${KANBAN_IMAGE:-}" ]; then docker build -q -t "$image" "$root" > /dev/null; fi
+image=${KANBAN_IMAGE:-}
+if [ -z "$image" ] && [ -e "$root/Dockerfile" ]; then
+  image=kanban-restore-check
+  docker build -q -t "$image" "$root" > /dev/null
+fi
+image=${image:-ghcr.io/philippe-arnd/kanbanvibecoded:latest}
 (umask 077 && printf 'TASKS_ENCRYPTION_KEY=%s\n' "$(tr -d '[:space:]' < "$key_file")" > "$work/env")
 docker run --rm --network "$name" --env-file "$work/env" \
   -e RESTORED_DATABASE_URL=postgresql://postgres@db:5432/restored \

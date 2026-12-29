@@ -14,7 +14,8 @@ PR → CI (pr-validation, security-performance, dependency-review, api-contract,
 | `docker-validation.yml` | push to `main`, release tags                    | Docker build, Trivy, health check                                                                    |
 | `weekly-pipeline.yml`   | Sunday 03:00 UTC, manual                        | Everything, in compose mode                                                                          |
 | `openlens-release.yml`  | after Auto Merge, push, manual                  | Records the release in OpenLens                                                                      |
-| `release.yml`           | manual                                          | Tag and GitHub release                                                                               |
+| `release.yml`           | manual                                          | Tag, GitHub release, self-hosting archive, then `publish-image.yml`                                  |
+| `publish-image.yml`     | called by `release.yml`, manual                 | Builds and tests the image on amd64 and arm64, publishes it on ghcr.io                               |
 
 ## Gate
 
@@ -22,6 +23,6 @@ PR → CI (pr-validation, security-performance, dependency-review, api-contract,
 
 The Docker job of a PR only runs when `Dockerfile`, a compose file, `.dockerignore` or `ci.yml` changes. Its `postgres-image` is the production major: upgrade production, `docker-compose.yml` and this input together.
 
-The `self-host` job starts the app from a clean clone as `docs/self-hosting.md` says, then loses the server and restores it as `docs/restore.md` says. It runs when the server, the scripts, the dependencies or the Docker files change.
+The `self-host` job builds the image, then starts it from the release archive in an empty folder as `docs/self-hosting.md` says, then loses the server and restores it as `docs/restore.md` says. It runs when the server, the scripts, the dependencies or the Docker files change.
 
 A PR labelled `needs-manual-migration` is never auto-merged.

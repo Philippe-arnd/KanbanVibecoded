@@ -4,7 +4,7 @@ You need two things: **the dump** (`.dmp`) and **the key** (`TASKS_ENCRYPTION_KE
 
 ## The server is lost: bring everything back
 
-On a new machine with Docker, in a clone of this repository:
+On a new machine with Docker, in a folder made as in [Self-hosting, step 1](self-hosting.md#1-start) (or a clone of this repository):
 
 1. Put your saved `.env` in the folder. No `.env` left, but you have the key? Run `./scripts/setup.sh`, then replace `TASKS_ENCRYPTION_KEY` in it with yours.
 2. Start an empty database and create the app's role, which dumps do not contain:
@@ -21,7 +21,7 @@ docker compose exec -T postgres psql -U postgres -d kanban_prod \
 docker compose exec -T postgres pg_restore -U postgres -d kanban_prod --exit-on-error < kanban.dmp
 ```
 
-4. Start the app: `docker compose up -d --build --wait`. It refuses to start if the key is not the right one.
+4. Start the app: `docker compose up -d --wait` (with `--build` in a clone). It refuses to start if the key is not the right one.
 5. Sign in and look at your board.
 
 Do this into an empty database only. If step 3 fails halfway, remove the volume (`docker compose down -v` **deletes this machine's database**) and start again from step 2.
