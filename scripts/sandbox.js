@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import express from 'express'
 
 if (process.env.NODE_ENV === 'production') {
-  console.error('The sandbox has a known password: it never runs in production.')
+  console.error('The sandbox hands out write tokens: it never runs in production.')
   process.exit(1)
 }
 
@@ -16,8 +16,15 @@ const PORT = Number(process.env.SANDBOX_PORT) || 3000
 const EXAMPLES_PORT = PORT + 1
 const HOST = '127.0.0.1'
 const EMAIL = 'sandbox@example.com'
-const PASSWORD = 'sandbox-password'
+const password = randomBytes(6).toString('hex')
 const app = `http://localhost:${PORT}`
+
+process.on('uncaughtException', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    console.error(`Port ${e.port} is already used. Try: SANDBOX_PORT=4000 npm run sandbox`)
+  } else console.error(e)
+  process.exit(1)
+})
 
 const { startMemoryDb } = await import('./memory-db.js')
 const memory = await startMemoryDb()
@@ -36,6 +43,7 @@ Object.assign(process.env, {
   OPENLENS_HOST: '',
   VITE_OPENLENS_HOST: '',
   OPENLENS_DISABLED: '1',
+  SHUTDOWN_DRAIN_MS: '0',
 })
 
 const { createAccount } = await import('../server/accounts.js')
@@ -43,7 +51,7 @@ const { withRLS } = await import('../server/db/index.js')
 const { createTask } = await import('../server/tasks-service.js')
 const { createToken } = await import('../server/v1/tokens.js')
 
-const { id: userId } = await createAccount({ email: EMAIL, password: PASSWORD, name: 'Sandbox' })
+const { id: userId } = await createAccount({ email: EMAIL, password, name: 'Sandbox' })
 const task = (columnId, title, more = {}) => ({
   id: randomUUID(),
   title,
@@ -91,7 +99,7 @@ console.log(`
 Sandbox ready. Fake data, in memory: stop it with Ctrl-C and everything is gone.
 
   App          ${app}/login
-  Sign in      ${EMAIL} / ${PASSWORD}
+  Sign in      ${EMAIL} / ${password}
   API          ${app}/api/v1   (guide: ${app}/llms.txt)
   MCP          ${app}/mcp
   Write token  ${writer.token}
