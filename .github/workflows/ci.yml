@@ -75,6 +75,25 @@ jobs:
       contents: read
       pull-requests: write
 
+  # Changes within /api/v1 are additive only: other people's clients depend on it.
+  api-contract:
+    name: API contract
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "$BASE"
+          if git show "$BASE:docs/openapi.json" > /tmp/before.json 2>/dev/null; then
+            node scripts/check-api-compat.js /tmp/before.json docs/openapi.json
+          else
+            echo "No API on the base branch yet."
+          fi
+
   # A job-level filter rather than `paths:`, which only filters whole workflows.
   changes:
     runs-on: ubuntu-latest
@@ -82,6 +101,7 @@ jobs:
       pull-requests: read
     outputs:
       docker: ${{ steps.files.outputs.docker }}
+      selfhost: ${{ steps.files.outputs.selfhost }}
     steps:
       - id: files
         env:
@@ -94,6 +114,23 @@ jobs:
           pattern='^Dockerfile$|^docker-compose[^/]*\.yml$|^\.dockerignore$|^\.github/workflows/ci\.yml$'
           if grep -qE "$pattern" <<< "$files"; then docker=true; else docker=false; fi
           echo "docker=$docker" >> "$GITHUB_OUTPUT"
+          pattern='^Dockerfile$|^docker-compose|^\.dockerignore$|^package(-lock)?\.json$|^(scripts|server)/|^\.github/(workflows/ci\.yml|scripts/)'
+          if grep -qE "$pattern" <<< "$files"; then selfhost=true; else selfhost=false; fi
+          echo "selfhost=$selfhost" >> "$GITHUB_OUTPUT"
+
+  # docs/self-hosting.md and docs/restore.md, followed step by step from a clean
+  # clone: no mail server, no variable of ours, fake data only.
+  self-host:
+    name: Self-hosting and restore
+    needs: changes
+    if: needs.changes.outputs.selfhost == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash .github/scripts/self-host.sh
 
   docker-validation:
     name: Docker Validation
@@ -119,7 +156,16 @@ jobs:
         TASKS_ENCRYPTION_KEY=Y2ktZHVtbXkta2V5LWZvci10YXNrcy0zMmJ5dGVzISE=
 
   gate:
-    needs: [pr-validation, security-performance, dependency-review, changes, docker-validation]
+    needs:
+      [
+        pr-validation,
+        security-performance,
+        dependency-review,
+        api-contract,
+        changes,
+        docker-validation,
+        self-host,
+      ]
     if: always()
     runs-on: ubuntu-latest
     steps:

@@ -42,6 +42,34 @@ vi.mock('../db/index.js', () => ({
 import { auth } from '../auth.js'
 
 describe('Auth module', () => {
+  beforeEach(() => {
+    vi.stubEnv('SMTP_HOST', 'smtp.example.com')
+  })
+
+  it('sends nothing without a mail server, and says so', async () => {
+    vi.stubEnv('SMTP_HOST', '')
+    mockSendMail.mockClear()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const user = { email: 'a@example.com' }
+    await mockAuthConfig.value.emailVerification.sendVerificationEmail({ user, url: 'http://x' })
+    expect(mockSendMail).not.toHaveBeenCalled()
+    expect(warn.mock.calls[0][0]).toMatch(/create-user/)
+    warn.mockRestore()
+  })
+
+  it('signs emails with the address of the instance, never ours', async () => {
+    vi.stubEnv('EMAIL_FROM', '')
+    vi.stubEnv('BETTER_AUTH_URL', 'https://kanban.example.org')
+    vi.resetModules()
+    await import('../auth.js')
+    mockSendMail.mockClear().mockResolvedValue({})
+    const user = { email: 'a@example.com' }
+    await mockAuthConfig.value.emailVerification.sendVerificationEmail({ user, url: 'http://x' })
+    expect(mockSendMail.mock.calls[0][0].from).toBe('Kanban <noreply@kanban.example.org>')
+    vi.unstubAllEnvs()
+    vi.stubEnv('SMTP_HOST', 'smtp.example.com')
+  })
+
   it('exports an auth object', () => {
     expect(auth).toBeDefined()
   })

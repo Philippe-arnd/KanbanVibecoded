@@ -6,6 +6,8 @@ const Landing = lazy(() => import('./Landing').then((m) => ({ default: m.Landing
 // The board (dnd-kit) is its own chunk too: `/` and `/login` do not download it.
 const loadKanbanApp = () => import('./KanbanApp')
 const KanbanApp = lazy(loadKanbanApp)
+// Rarely opened: its own chunk.
+const Privacy = lazy(() => import('./Privacy').then((m) => ({ default: m.Privacy })))
 import { Login } from './Login'
 import { ResetPassword } from './ResetPassword'
 import { wasSignedIn } from './hooks/useAuth'
@@ -27,6 +29,8 @@ export function App() {
 
           {/* Where the reset email's link lands, with ?token=… */}
           <Route path="/reset-password" element={<ResetPassword />} />
+
+          <Route path="/privacy" element={<Privacy />} />
 
           {/* The board; a visitor without a session is sent to /login */}
           <Route path="/app" element={<KanbanApp />} />

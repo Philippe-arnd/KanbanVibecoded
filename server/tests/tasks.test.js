@@ -249,7 +249,9 @@ describe('Tasks CRUD API', () => {
 
       expect(res.status).toBe(200)
       expect(res.body).toEqual({ deleted: 2 })
-      expect(tx.delete).toHaveBeenCalledTimes(1)
+      // To the trash, not gone for good
+      expect(tx.update).toHaveBeenCalledTimes(1)
+      expect(tx.set).toHaveBeenCalledWith({ deletedAt: expect.any(Date) })
     })
 
     it.each([[{}], [{ ids: [] }], [{ ids: ['x'] }], [{ ids: Array(501).fill(1) }]])(
@@ -385,7 +387,7 @@ describe('Tasks CRUD API', () => {
   })
 
   describe('Client routes', () => {
-    it.each(['/app', '/login', '/reset-password'])(
+    it.each(['/app', '/login', '/reset-password', '/privacy'])(
       'attempts to serve the React app for %s',
       async (p) => {
         // /app, /login and /reset-password get React's index.html. In tests client/dist/index.html

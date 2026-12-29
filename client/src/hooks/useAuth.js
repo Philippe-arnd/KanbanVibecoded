@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
 import { authClient } from '../lib/auth-client'
-import { lensIdentify, lensReset } from '../openlens.js'
 
 // Set while a session exists, so `/` can tell a returning user before
 // get-session answers (it only hides the landing; it grants nothing).
@@ -29,17 +28,14 @@ export function useAuth() {
   useEffect(() => {
     if (sessionUser) {
       rememberSignedIn(true)
-      lensIdentify(sessionUser)
     } else if (!isPending) {
       rememberSignedIn(false)
-      lensReset()
     }
   }, [sessionUser, isPending])
 
   const logout = async () => {
     await authClient.signOut()
     rememberSignedIn(false)
-    lensReset()
   }
 
   return {

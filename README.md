@@ -31,6 +31,10 @@
 - **Undo instead of confirm** — deleting a task or clearing a column shows a toast with Undo
 - **Encryption at rest** — task titles stored with AES-256-GCM, one key per user derived from `TASKS_ENCRYPTION_KEY` (server-side, never sent to the browser)
 - **RLS isolation** — PostgreSQL Row Level Security enforces per-user data boundaries at the database level
+- **Open to agents and scripts** — MCP server and documented API, personal tokens (read-only if you like), an activity log, and a 30-day trash to undo what they did
+- **Bring your own front-end** — the official app uses the public API and nothing else; so can yours
+- **No lock-in** — export and import in an open format, automatic mirror to your own disk, self-hosting, account deletion that leaves nothing behind
+- **Private by default** — anonymous statistics on our instance, none on yours. [What is collected](https://kanban.philapps.com/privacy)
 - **K-Liwy 📎** — Pixel Art retro assistant that analyses your productivity
 - **PWA** — installable on mobile and desktop; the app shell loads offline (service worker)
 - **Zero-downtime deploys** — rolling updates on Coolify, daily database backups (local + S3)
@@ -46,38 +50,48 @@
 | 🗄️ Database   | PostgreSQL + Drizzle ORM + RLS            |
 | 🔐 Auth       | Better Auth + Nodemailer (SMTP)           |
 | 🐳 Deployment | Dockerfile on Coolify (rolling updates)   |
-| 🔄 CI/CD      | GitHub Actions (9 workflows)              |
+| 🔄 CI/CD      | GitHub Actions                            |
+
+---
+
+## 🚪 Your data, your tools
+
+| You want to                         | Read                                                  |
+| ----------------------------------- | ----------------------------------------------------- |
+| Connect an AI agent, or use the API | [API guide](docs/api.md), also at `/llms.txt`         |
+| Build another view of your board    | [Build your own front-end](docs/build-a-front-end.md) |
+| Keep a copy on your own machine     | [Automatic mirror](docs/mirror.md)                    |
+| Host it yourself                    | [Self-hosting](docs/self-hosting.md)                  |
+| Test or restore a backup            | [Restore](docs/restore.md)                            |
+| Read or write an export file        | [JSON Schema](docs/board-file.schema.json)            |
 
 ---
 
 ## 🚀 Getting Started
 
-### Prerequisites
-
-- Docker + Docker Compose (full stack)
-- Node.js 26 (hot-reload development)
-
-### 1. Configure environment
+**Look around in one minute** (Node.js 26, no Docker, no settings, fake data in memory):
 
 ```bash
-cp .env.example .env
-# Fill in DATABASE_URL, ADMIN_DATABASE_URL, BETTER_AUTH_SECRET, TASKS_ENCRYPTION_KEY, SMTP_*
+npm ci
+npm run sandbox
 ```
 
-### 2. Start the full stack
+**Run it for real** (Docker):
 
 ```bash
-docker-compose up -d --build
-# App available at http://localhost:3000
+./scripts/setup.sh
+docker compose up -d --build --wait
+docker compose exec app node scripts/create-user.js you@example.org
 ```
 
-The Docker entrypoint runs migrations → applies RLS policies and app-role grants → seeds the test user → starts the server.
+More in [Self-hosting](docs/self-hosting.md): HTTPS, email, backups, upgrades.
 
 ### ⚡ Local development (hot reload)
 
 ```bash
+cp .env.example .env   # DATABASE_URL, ADMIN_DATABASE_URL, BETTER_AUTH_SECRET, TASKS_ENCRYPTION_KEY
 npm install
-npm run dev        # Vite (5173) + Express (3000) concurrently
+npm run dev            # Vite (5173) + Express (3000), needs a Postgres
 ```
 
 ---
@@ -94,26 +108,24 @@ node --test server/tests/test-rls.js  # RLS isolation tests (needs a Postgres, s
 
 ## 🔄 CI/CD
 
-7 GitHub Actions workflows active on `main`:
-
-| Workflow               | Trigger                                 | Purpose                                             |
-| ---------------------- | --------------------------------------- | --------------------------------------------------- |
-| Build check | Push to main/dev | Build only |
-| CI | PR → main / dev | All the checks below, ending with `gate` |
-| Security & Performance | In CI | Secret scan, SAST, bundle size |
-| Dependency Review | In CI | CVE and license compliance |
-| Docker Validation      | In CI (Docker files), main, release tags | Docker build + Trivy CVE scan + SBOM + health check |
-| Auto Merge             | All checks green                        | Squash merge                                        |
-| OpenLens release       | Merge to main                           | Records the release in OpenLens (verdicts, notes)   |
-| Weekly pipeline        | Sundays 03:00 UTC                       | Full PR pipeline on `main`, Docker via compose      |
-| Release                | Manual dispatch                         | Tag `YYYY.MM.DD` + changelog + GitHub release       |
+| Workflow               | Trigger                                  | Purpose                                                        |
+| ---------------------- | ---------------------------------------- | -------------------------------------------------------------- |
+| Build check            | Push to main/dev                         | Build only                                                     |
+| CI                     | PR → main / dev                          | All the checks below, ending with `gate`                       |
+| Security & Performance | In CI                                    | Secret scan, SAST, bundle size                                 |
+| Dependency Review      | In CI                                    | CVE and license compliance                                     |
+| Self-hosting           | In CI                                    | Follows the self-hosting and restore guides from a clean clone |
+| Docker Validation      | In CI (Docker files), main, release tags | Docker build + Trivy CVE scan + SBOM + health check            |
+| Auto Merge             | All checks green                         | Squash merge                                                   |
+| OpenLens release       | Merge to main                            | Records the release in OpenLens (verdicts, notes)              |
+| Weekly pipeline        | Sundays 03:00 UTC                        | Full PR pipeline on `main`, Docker via compose                 |
+| Release                | Manual dispatch                          | Tag `YYYY.MM.DD` + changelog + GitHub release                  |
 
 ---
 
-## ☁️ Deployment (Coolify)
+## ☁️ Deployment of our instance (Coolify)
 
 - Production builds the `Dockerfile` as a single Coolify app with a health check, so each deploy is a rolling update (zero downtime); Postgres is a standalone Coolify database with scheduled backups
-- `docker-compose.yml` is for local dev and CI only — **do not add fixed host port mappings** (Coolify manages routing)
 - Migrations must stay backward-compatible (expand/contract): the previous container serves traffic on the new schema during a deploy
 - All FQDNs must use `https://` (required by Better Auth for secure session cookies)
 - Releases are created manually via the **Release** workflow (`workflow_dispatch`) from the GitHub Actions UI
@@ -122,4 +134,6 @@ node --test server/tests/test-rls.js  # RLS isolation tests (needs a Postgres, s
 
 ## 📄 License
 
-© 2026 — [Kanban Vibecodé](https://github.com/Philippe-arnd/KanbanVibecoded)
+[GNU AGPL-3.0](LICENSE). You can run, change and share it. If you offer a changed version over a network, you must offer its source too: set `VITE_SOURCE_URL` so that the link in the app points to it. Releases before 2026-12-29 were published under the MIT licence and stay available under it.
+
+[Contributing](CONTRIBUTING.md) · [Report a security flaw](SECURITY.md) · [What we learned](docs/lessons.md)

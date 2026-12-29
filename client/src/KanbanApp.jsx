@@ -19,6 +19,7 @@ import { KanbanColumn } from './components/KanbanColumn'
 import { TaskCard } from './components/TaskCard'
 import { BoardHeader } from './components/BoardHeader'
 import { useToast } from './components/toast-context'
+import { SOURCE_URL } from './source'
 import { useAuth } from './hooks/useAuth'
 import { useTasks } from './hooks/useTasks'
 import { useInstallApp } from './hooks/useInstallApp'
@@ -28,6 +29,15 @@ import { lensTrack } from './openlens.js'
 const UpdatePassword = lazy(() => import('./UpdatePassword'))
 const TaskDetailsModal = lazy(() =>
   import('./components/TaskDetailsModal').then((m) => ({ default: m.TaskDetailsModal }))
+)
+const DataDialog = lazy(() =>
+  import('./components/DataDialog').then((m) => ({ default: m.DataDialog }))
+)
+const HistoryDialog = lazy(() =>
+  import('./components/HistoryDialog').then((m) => ({ default: m.HistoryDialog }))
+)
+const TokensDialog = lazy(() =>
+  import('./components/TokensDialog').then((m) => ({ default: m.TokensDialog }))
 )
 
 const COLUMNS = [
@@ -53,6 +63,15 @@ export default function KanbanApp() {
   const navigate = useNavigate()
   const toast = useToast()
   const onError = useCallback((message) => toast({ message, tone: 'error' }), [toast])
+  const [showChangePassword, setShowChangePassword] = useState(false)
+  const [openWindow, setOpenWindow] = useState(null) // a settings window (SettingsMenu)
+  const closeWindow = () => setOpenWindow(null)
+  const [mode, setMode] = useState(() =>
+    localStorage.getItem('kanban-mode') === 'perso' ? 'perso' : 'pro'
+  )
+  const [activeTask, setActiveTask] = useState(null)
+  const [selectedTask, setSelectedTask] = useState(null) // For the modal
+  const editedTaskRef = useRef(null)
   const {
     tasks,
     loading,
@@ -64,15 +83,8 @@ export default function KanbanApp() {
     flushPending,
     clearCompletedTasks,
     moveTask,
-  } = useTasks(session, { onError })
-
-  const [showChangePassword, setShowChangePassword] = useState(false)
-  const [mode, setMode] = useState(() =>
-    localStorage.getItem('kanban-mode') === 'perso' ? 'perso' : 'pro'
-  )
-  const [activeTask, setActiveTask] = useState(null)
-  const [selectedTask, setSelectedTask] = useState(null) // For the modal
-  const editedTaskRef = useRef(null)
+    reload,
+  } = useTasks(session, { onError, paused: selectedTask !== null })
   const { canInstall, install: installApp } = useInstallApp()
 
   // The board you left is the one you come back to.
@@ -135,7 +147,6 @@ export default function KanbanApp() {
   }
 
   const handleLogout = async () => {
-    // Before logout(): it resets OpenLens, which sends what is queued.
     lensTrack('signed_out')
     // Pending saves and deletions first: after logout() they would get a 401.
     await flushPending()
@@ -165,6 +176,10 @@ export default function KanbanApp() {
             onDone={() => setShowChangePassword(false)}
           />
         )}
+
+        {openWindow === 'data' && <DataDialog onClose={closeWindow} onImported={reload} />}
+        {openWindow === 'history' && <HistoryDialog onClose={closeWindow} onRestored={reload} />}
+        {openWindow === 'tokens' && <TokensDialog onClose={closeWindow} />}
 
         {selectedTask && (
           <TaskDetailsModal
@@ -198,6 +213,7 @@ export default function KanbanApp() {
           settings={{
             canInstall,
             onChangePassword: () => setShowChangePassword(true),
+            onOpen: setOpenWindow,
             onInstall: installApp,
             onLogout: handleLogout,
           }}
@@ -236,12 +252,12 @@ export default function KanbanApp() {
         <p className="inline-flex items-center gap-2 text-black/30 text-sm font-bold">
           <span>© {new Date().getFullYear()} - </span>
           <a
-            href="https://github.com/Philippe-arnd/KanbanVibecoded"
+            href={SOURCE_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-1 hover:text-black/60 transition-colors"
           >
-            Kanban Vibecodé <Code size={16} />
+            Source code (AGPL-3.0) <Code size={16} />
           </a>
         </p>
       </footer>

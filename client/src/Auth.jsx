@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { authClient } from './lib/auth-client'
+import { lensTrack } from './openlens.js'
 import { Lock, Mail, Loader2, Eye, EyeOff, Check, MailCheck, ArrowLeft } from 'lucide-react'
 
 export default function Auth() {
@@ -38,6 +39,7 @@ export default function Auth() {
         password,
       })
       authError = error
+      if (!error) lensTrack('signed_in')
     } else if (view === 'signup') {
       // Password confirmation check
       if (password !== confirmPassword) {

@@ -1,8 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Settings, KeyRound, Download, LogOut } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import {
+  Settings,
+  Bot,
+  Database,
+  History,
+  KeyRound,
+  Download,
+  LogOut,
+  ShieldCheck,
+} from 'lucide-react'
 
-// The gear menu of the board header: password, install, sign out.
-export function SettingsMenu({ canInstall, onChangePassword, onInstall, onLogout }) {
+// The settings windows: KanbanApp opens the one with this key.
+const WINDOWS = [
+  { key: 'history', label: 'Trash and activity', Icon: History, hover: 'hover:bg-[#FFC8A2]' },
+  { key: 'data', label: 'Your data', Icon: Database, hover: 'hover:bg-[#FFDF91]' },
+  { key: 'tokens', label: 'API tokens', Icon: Bot, hover: 'hover:bg-[#C9B8F0]' },
+]
+
+// The gear menu of the board header: password, data, install, sign out.
+export function SettingsMenu({ canInstall, onChangePassword, onOpen, onInstall, onLogout }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
 
@@ -54,6 +71,17 @@ export function SettingsMenu({ canInstall, onChangePassword, onInstall, onLogout
           >
             <KeyRound size={18} /> <span>Password</span>
           </button>
+          {WINDOWS.map(({ key, label, Icon, hover }) => (
+            <button
+              key={key}
+              role="menuitem"
+              onClick={item(() => onOpen(key))}
+              data-openlens-ignore
+              className={`p-3 text-left ${hover} flex items-center gap-3 border-b-2 border-black transition-colors font-medium`}
+            >
+              <Icon size={18} /> <span>{label}</span>
+            </button>
+          ))}
           {canInstall && (
             <button
               role="menuitem"
@@ -64,6 +92,13 @@ export function SettingsMenu({ canInstall, onChangePassword, onInstall, onLogout
               <Download size={18} /> <span>Install app</span>
             </button>
           )}
+          <Link
+            role="menuitem"
+            to="/privacy"
+            className="p-3 text-left hover:bg-[#89CFF0] flex items-center gap-3 border-b-2 border-black transition-colors font-medium"
+          >
+            <ShieldCheck size={18} /> <span>Privacy</span>
+          </Link>
           <button
             role="menuitem"
             onClick={item(onLogout)}

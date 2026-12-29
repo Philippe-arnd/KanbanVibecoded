@@ -1,4 +1,4 @@
-# Local full stack and CI only. Production (Coolify) builds the Dockerfile as a
+# Local full stack, self-hosting (docs/self-hosting.md) and CI. Our own production (Coolify) builds the Dockerfile as a
 # single app (rolling updates, zero downtime) against a standalone Coolify
 # Postgres with scheduled backups: see "Deployment (Coolify)" in CLAUDE.md.
 services:
@@ -9,22 +9,26 @@ services:
         - 'VITE_OPENLENS_HOST=${VITE_OPENLENS_HOST:-}'
         - 'VITE_OPENLENS_KEY=${VITE_OPENLENS_KEY:-}'
         - 'SOURCE_COMMIT=${SOURCE_COMMIT:-}'
+        - 'VITE_SOURCE_URL=${VITE_SOURCE_URL:-}'
     restart: always
     environment:
       - SERVER_PORT=3000
-      - 'DATABASE_URL=${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-kanban_prod}}'
+      # A role without special rights, made at start by server/db/apply-rls.js:
+      # row level security applies to it, not to the postgres superuser.
+      - 'DATABASE_URL=${DATABASE_URL:-postgresql://kanban_app:${APP_DB_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-kanban_prod}}'
       - 'ADMIN_DATABASE_URL=${ADMIN_DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-kanban_prod}}'
       # Task encryption at rest (server/crypto.js): 32 bytes, base64. Losing it
       # loses every task: keep a copy outside Coolify.
       - 'TASKS_ENCRYPTION_KEY=${TASKS_ENCRYPTION_KEY}'
       - 'BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}'
-      - 'BETTER_AUTH_URL=${SERVICE_URL_APP}'
-      - 'SMTP_HOST=${SMTP_HOST}'
-      - 'SMTP_PORT=${SMTP_PORT}'
-      - 'SMTP_USER=${SMTP_USER}'
-      - 'SMTP_PASSWORD=${SMTP_PASSWORD}'
-      - 'TEST_USER_EMAIL=${TEST_USER_EMAIL}'
-      - 'TEST_USER_PWD=${TEST_USER_PWD}'
+      - 'BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:3000}'
+      - 'SMTP_HOST=${SMTP_HOST:-}'
+      - 'SMTP_PORT=${SMTP_PORT:-}'
+      - 'SMTP_USER=${SMTP_USER:-}'
+      - 'SMTP_PASSWORD=${SMTP_PASSWORD:-}'
+      - 'EMAIL_FROM=${EMAIL_FROM:-}'
+      - 'TEST_USER_EMAIL=${TEST_USER_EMAIL:-}'
+      - 'TEST_USER_PWD=${TEST_USER_PWD:-}'
       # OpenLens server SDK (server/openlens.js): defaults to the browser's host and key
       - 'OPENLENS_HOST=${OPENLENS_HOST:-${VITE_OPENLENS_HOST:-}}'
       - 'OPENLENS_KEY=${OPENLENS_KEY:-${VITE_OPENLENS_KEY:-}}'
