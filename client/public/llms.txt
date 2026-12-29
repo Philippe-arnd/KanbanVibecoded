@@ -91,15 +91,23 @@ const created = await fetch(`${api}/tasks`, {
 
 ## AI agents (MCP)
 
-The instance is also an MCP server, at `https://<instance>/mcp` (Streamable HTTP). It uses the same tokens. With Claude Code:
+The instance is also an MCP server, at `https://<instance>/mcp` (Streamable HTTP). Two ways in:
+
+**Connect in one click.** In claude.ai (Settings, Connectors, Add custom connector) or any client that supports OAuth, give that address. You sign in here, choose whether it may change tasks or only read them, and allow it. Connected applications are listed in Settings, API tokens, where you disconnect them at once. The instance must be on `https`.
+
+With Claude Code: `claude mcp add --transport http kanban https://kanban.example.org/mcp`, then `/mcp` to sign in.
+
+**With a token**, for a program that cannot open a browser:
 
 ```bash
 claude mcp add --transport http kanban https://kanban.example.org/mcp --header "Authorization: Bearer kbn_..."
 ```
 
-Any client that can send an `Authorization` header works the same way. Tools: `list_tasks`, `create_task`, `update_task`, `move_task`, `delete_tasks`. A `read` token only sees `list_tasks`. Deletions go to the trash, and everything an agent does is in the activity log, where a deletion can be undone in one click.
+Tools: `list_tasks`, `show_board`, `create_task`, `update_task`, `move_task`, `delete_tasks`. With read access, only the first two. `show_board` draws an interactive board in assistants that support MCP Apps, and answers with text elsewhere ([how views work](https://github.com/Philippe-arnd/KanbanVibecoded/blob/main/docs/views-on-demand.md)). Deletions go to the trash, and everything an agent does is in the activity log, where a deletion can be undone in one click.
 
-An agent that reads your board also reads text you pasted from elsewhere. Give it a `read` token unless it has to write.
+An agent that reads your board also reads text you pasted from elsewhere. Give it read access only, unless it has to write.
+
+An OAuth access works on `/mcp` only, not on `/api/v1`. Clients are identified by a [client ID metadata document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/); there is no dynamic registration.
 
 ## Errors
 

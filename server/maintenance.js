@@ -2,6 +2,7 @@
 import { and, eq, lt } from 'drizzle-orm'
 import { db, withRLS } from './db/index.js'
 import { activity, tasks, user } from './db/schema.js'
+import { purgeOAuth } from './oauth.js'
 
 export const TRASH_DAYS = 30
 export const ACTIVITY_DAYS = 90
@@ -22,6 +23,7 @@ export async function purge() {
         .where(and(eq(activity.userId, id), lt(activity.at, daysAgo(ACTIVITY_DAYS))))
     })
   }
+  await purgeOAuth()
 }
 
 /** At start, then every day. Failures are logged and retried the next day. */

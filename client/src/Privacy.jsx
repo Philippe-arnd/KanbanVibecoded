@@ -57,6 +57,11 @@ export function Privacy({
                 log: when, by which app or token, which action. Never a title.
               </li>
               <li>
+                <strong>The applications you connect</strong>, such as an AI assistant: which one,
+                and what you allowed. It then receives the tasks it asks for, under its own privacy
+                rules, until you disconnect it.
+              </li>
+              <li>
                 <strong>In your browser:</strong> the sign-in cookies, which board you last opened,
                 and the app&apos;s own files so that it opens offline. Nothing for tracking.
               </li>

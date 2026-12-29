@@ -191,3 +191,14 @@ features:
     requires: [board]
     server: ['POST /api/auth/delete-user']
     paths: ['client/src/components/DataDialog.jsx', 'server/account-deletion.js']
+  - key: connect-app
+    name: Connect an application
+    purpose: Let claude.ai or another assistant use the board in one click, without a token to copy.
+    area: Data
+    entry:
+      routes: ['/connect']
+      selectors: ['[data-feature="connect-app"]']
+    success: app_connected
+    requires: [landing]
+    server: ['GET /api/v1/connections', 'DELETE /api/v1/connections/:id', 'POST /mcp']
+    paths: ['client/src/Connect.jsx', 'server/oauth.js', 'server/oauth-config.js', 'server/mcp.js']

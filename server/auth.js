@@ -4,6 +4,7 @@ import { apiKey } from '@better-auth/api-key'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { db } from './db/index.js'
 import { deleteEverythingOf } from './account-deletion.js'
+import { OAUTH_DISABLED_PATHS, oauthPlugins } from './oauth-config.js'
 import { createTransport } from 'nodemailer'
 import dotenv from 'dotenv'
 import fs from 'fs'
@@ -71,11 +72,14 @@ export const auth = betterAuth({
       defaultPrefix: 'kbn_',
       rateLimit: { enabled: true, timeWindow: 60_000, maxRequests: 300 },
     }),
+    // "Connect an application": claude.ai and other MCP clients
+    ...oauthPlugins(baseURL),
   ],
   // Tokens are managed by /api/v1/tokens only, which sets their permissions.
   disabledPaths: [
     ...['create', 'get', 'list', 'update', 'delete'].map((p) => `/api-key/${p}`),
     '/delete-user/callback', // deletion by an emailed link: not used
+    ...OAUTH_DISABLED_PATHS,
   ],
   user: {
     deleteUser: {
@@ -93,6 +97,8 @@ export const auth = betterAuth({
       }
     }),
   },
+  // The default, except under tests, where better-auth turns it off
+  advanced: { disableOriginCheck: false },
   session: {
     // The session is kept in a signed cookie for 5 minutes, so the task API
     // checks it without a database round trip on every request. A session

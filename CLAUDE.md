@@ -84,6 +84,14 @@ Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and 
 - `updatedAt` is bumped by drizzle (`$onUpdate`); `deletedAt` set means trash, so **every query on tasks filters `deletedAt`**. `server/maintenance.js` purges the trash (30 days) and the activity log (90 days). The log never holds a title.
 - In drizzle, `and()` skips `undefined` but not `false`.
 
+### MCP and connected applications
+
+- `server/mcp.js`: tools on `/mcp`, stateless. `server/board-view.js` + `board-view.html`: the page behind `show_board` (MCP Apps), one document with the official library inlined, acting only through the same tools. Titles are set as text, never as HTML.
+- `/mcp` accepts personal tokens (`kbn_…`) and OAuth accesses. `server/oauth-config.js` holds the better-auth plugins (`jwt`, `mcp`, `cimd`), `server/oauth.js` the check and the connections. Clients are identified by their metadata document: **no dynamic registration**. Access tokens are signed and live an hour, so the consent row is read on every request: deleting it revokes at once.
+- The `oauth_*` tables are the plugin's (fields in `@better-auth/oauth-provider`): compare them when updating better-auth. A field it adds and we miss breaks the connection.
+- OAuth needs `https` (or localhost). Elsewhere it is off and tokens still work.
+- `/connect` is the consent page. Its query is signed by the server: pass it back whole.
+
 ### Board file (export and import)
 
 - `server/board-file.js`: Zod schema, builder, parser; `docs/board-file.schema.json` is generated. **A newer app always reads older versions.** An import skips the tasks already there, in one transaction.
@@ -146,7 +154,7 @@ Tasks are encrypted **at rest, on the server** (`server/crypto.js`): titles and 
 - **ESM throughout** — `import`/`export` in all files.
 - **Prettier**: no semicolons, single quotes, 2-space tabs, trailing commas (es5), 100-char line width.
 - **UI style**: Neo-brutalism — thick borders, hard shadows. Preserve this aesthetic.
-- **Schema changes go through versioned migrations**: edit `server/db/schema.js`, run `npm run db:generate`, review and commit the SQL in `server/drizzle/`. The container applies them at boot (`server/db/migrate.js`). Never edit an applied migration. `0000_baseline` is the schema as of 2026-12; databases created earlier by `drizzle-kit push` have it recorded as applied, not run.
+- **Schema changes go through versioned migrations**: edit `server/db/schema.js`, run `npm run db:generate`, review and commit the SQL in `server/drizzle/`. The container applies them at boot (`server/db/migrate.js`). Never edit an applied migration. `0000_baseline` is the schema as of 2026-12; databases created earlier by `drizzle-kit push` have it recorded as applied, not run. Every migration after it must be replayable (`IF NOT EXISTS`, `EXCEPTION WHEN duplicate_object`): `db:generate` does not write that, add it by hand (`migrations.test.js` checks).
 
 ## CI/CD
 

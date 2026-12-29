@@ -26,7 +26,7 @@ export async function startInstance() {
     pg,
     /** A signed-in user: a supertest agent holding the session cookie, and the user id. */
     async signUp(email = `${randomBytes(4).toString('hex')}@example.com`) {
-      const agent = request.agent(app)
+      const agent = request.agent(app).set('Origin', 'http://localhost:3000') // like a browser
       const res = await agent
         .post('/api/auth/sign-up/email')
         .send({ email, password: PASSWORD, name: 'Test' })

@@ -8,6 +8,7 @@
 import { boardFileSchema } from '../board-file.js'
 import { ACTIVITY_DAYS, TRASH_DAYS } from '../maintenance.js'
 import { MAX_SUBTASKS, MAX_TITLE } from '../validation.js'
+import { listConnections, revokeConnection } from '../oauth.js'
 import * as service from '../tasks-service.js'
 import { IMPORT_LIMIT, exportBoard, importBoard } from './board-file.js'
 import * as s from './schemas.js'
@@ -241,5 +242,24 @@ export const operations = [
     params: s.tokenParams,
     answer: s.ok,
     raw: async (req, res) => res.json(await tokens.revokeToken(req.user.id, req.valid.params.id)),
+  },
+  {
+    id: 'listConnections',
+    method: 'get',
+    path: '/connections',
+    access: 'session',
+    summary: 'Applications you connected, such as claude.ai',
+    answer: s.connectionList,
+    raw: async (req, res) => res.json(await listConnections(req.user.id)),
+  },
+  {
+    id: 'revokeConnection',
+    method: 'delete',
+    path: '/connections/{id}',
+    access: 'session',
+    summary: 'Disconnect an application, at once',
+    params: s.tokenParams,
+    answer: s.ok,
+    raw: async (req, res) => res.json(await revokeConnection(req.user.id, req.valid.params.id)),
   },
 ]

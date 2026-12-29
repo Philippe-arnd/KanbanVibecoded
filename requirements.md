@@ -66,6 +66,8 @@ The application must allow separating life contexts.
 - **FR-API-02**: The user must be able to create and revoke personal tokens, read-only or read and write, with an expiry. A token never reaches the account.
 - **FR-API-03**: An AI agent must be able to read and manage a board through MCP, with the same tokens and rules.
 - **FR-API-04**: Anyone must be able to host the app without our infrastructure, a mail server or an account of ours.
+- **FR-API-05**: An assistant must be connected without copying a token: sign in, choose read or write, allow; and be disconnected at once.
+- **FR-API-06**: An assistant that can draw must show an interactive board, described by settings and never by generated code.
 
 ## 3. Non-Functional Requirements
 

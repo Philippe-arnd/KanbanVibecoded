@@ -177,5 +177,19 @@ export function createKanbanApi({ baseUrl = '', token, client, fetch: send } = {
      */
     revokeToken: (id, options) =>
       call('DELETE', `/tokens/${encodeURIComponent(id)}`, { ...options }),
+    /**
+     * Applications you connected, such as claude.ai. For a signed-in person only: refused to tokens.
+     * @param {RequestOptions} [options]
+     * @returns {Promise<{ items: Array<{ id: string, name: string, host: string, access: 'read' | 'write', createdAt: string }> }>}
+     */
+    listConnections: (options) => call('GET', `/connections`, { ...options }),
+    /**
+     * Disconnect an application, at once. For a signed-in person only: refused to tokens.
+     * @param {string} id
+     * @param {RequestOptions} [options]
+     * @returns {Promise<{ ok: true }>}
+     */
+    revokeConnection: (id, options) =>
+      call('DELETE', `/connections/${encodeURIComponent(id)}`, { ...options }),
   }
 }

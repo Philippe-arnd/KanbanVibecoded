@@ -12,6 +12,7 @@ const field =
 // "API tokens": let a script, another front-end or an agent use the board.
 export function TokensDialog({ onClose }) {
   const [tokens, setTokens] = useState(null)
+  const [connections, setConnections] = useState([])
   const [created, setCreated] = useState(null)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
@@ -19,8 +20,11 @@ export function TokensDialog({ onClose }) {
 
   const load = useCallback(
     () =>
-      api.listTokens().then(
-        ({ items }) => setTokens(items),
+      Promise.all([api.listTokens(), api.listConnections()]).then(
+        ([tokens, connections]) => {
+          setTokens(tokens.items)
+          setConnections(connections.items)
+        },
         (e) => setError(e.message)
       ),
     []
@@ -64,6 +68,8 @@ export function TokensDialog({ onClose }) {
       if (created?.id === id) setCreated(null)
     })
 
+  const disconnect = (id) => act(() => api.revokeConnection(id))
+
   const copy = () =>
     navigator.clipboard
       ?.writeText(created.token)
@@ -98,12 +104,40 @@ export function TokensDialog({ onClose }) {
           <Button onClick={copy} color="bg-[#88D8B0]">
             <Copy size={16} aria-hidden="true" /> {copied ? 'Copied' : 'Copy'}
           </Button>
-          <p>
-            For an agent that speaks MCP, the address is{' '}
-            <code className="font-bold break-all">{window.location.origin}/mcp</code>
-          </p>
         </div>
       )}
+
+      <section className="space-y-2 text-sm">
+        <h3 className="font-bold text-base">Connected applications</h3>
+        <p>
+          In claude.ai or another assistant, add a connector with this address, then sign in here:{' '}
+          <code className="font-bold break-all">{window.location.origin}/mcp</code>
+        </p>
+        {connections.length > 0 && (
+          <ul className="space-y-2">
+            {connections.map((c) => (
+              <li key={c.id} className="flex items-center gap-3 bg-white border-2 border-black p-2">
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold break-words">{c.name}</p>
+                  <p className="text-black/70 break-words">
+                    {c.host} · {c.access === 'write' ? 'Read and write' : 'Read'} · since{' '}
+                    {day(c.createdAt)}
+                  </p>
+                </div>
+                <button
+                  onClick={() => disconnect(c.id)}
+                  disabled={busy}
+                  aria-label="Disconnect application"
+                  title="Disconnect application"
+                  className="p-2 hover:bg-red-100 text-red-700"
+                >
+                  <Trash2 size={18} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <form onSubmit={create} className="space-y-3 border-t-2 border-black pt-4 text-sm">
         <h3 className="font-bold text-base">New token</h3>

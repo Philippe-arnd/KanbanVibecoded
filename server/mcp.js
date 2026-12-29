@@ -1,6 +1,7 @@
-// The MCP server, on /mcp: lets an AI agent read and manage a board with a
-// personal access token. Same rules and same data layer as the v1 API
-// (tasks-service.js); fewer, task-level tools.
+// The MCP server, on /mcp: lets an AI agent read and manage a board, with a
+// personal access token or as an application the person connected (oauth.js).
+// Same rules and same data layer as the v1 API (tasks-service.js); fewer,
+// task-level tools.
 //
 // Stateless: a fresh server per request, no session to keep, so it survives
 // deploys. Both generations of clients are served (2026-07-28 and earlier):
@@ -8,11 +9,13 @@
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server'
 import { toNodeHandler } from '@modelcontextprotocol/node'
 import { z } from 'zod'
+import { boardViewMeta, registerBoardView } from './board-view.js'
 import { withRLS } from './db/index.js'
 import { lensCapture } from './openlens.js'
 import { TRASH_DAYS } from './maintenance.js'
 import { MAX_SUBTASKS, MAX_TITLE } from './validation.js'
 import * as service from './tasks-service.js'
+import { authenticateOAuth, challenge } from './oauth.js'
 import { authenticate, clientName } from './v1/auth.js'
 import { ApiError } from './v1/errors.js'
 import * as s from './v1/schemas.js'
@@ -39,6 +42,17 @@ const brief = (task) => ({
   ...(task.subtasks.length > 0 && { subtasks: task.subtasks }),
   ...(task.unreadable && { unreadable: true }),
 })
+
+const COLUMNS = s.columnId.options
+const GROUP_NAMES = {
+  today: 'Today',
+  tomorrow: 'Tomorrow',
+  week: 'This Week',
+  month: 'This Month',
+  later: 'Later',
+  pro: 'Pro',
+  perso: 'Personal',
+}
 
 const TOOLS = [
   {
@@ -75,6 +89,56 @@ const TOOLS = [
         cursor,
       })
       return { tasks: items.map(brief), ...(nextCursor && { nextCursor }) }
+    },
+  },
+  {
+    name: 'show_board',
+    title: 'Show the board',
+    description:
+      'Shows tasks to the person as an interactive board, where they can tick and move them. Use it when they want to see their tasks ("show my week"); to look something up yourself, use list_tasks. Turn their sentence into the settings below: "my week" is the columns today, tomorrow and week.',
+    // A view is only these settings: data, never code
+    input: {
+      heading: z.string().max(80).optional().describe('A short title, in their language.'),
+      columns: z.array(column).min(1).max(5).optional().describe('Leave it out for all.'),
+      board: board.optional().describe('pro (work) or perso (personal). Leave it out for both.'),
+      completed: z.enum(['open', 'completed', 'all']).default('open'),
+      search: z.string().min(1).max(200).optional().describe('Exact text in a title or subtask.'),
+      groupBy: z.enum(['column', 'board']).default('column'),
+      sortBy: z
+        .enum(['position', 'oldest', 'title'])
+        .default('position')
+        .describe('position: the order the person gave.'),
+    },
+    annotations: { readOnlyHint: true },
+    meta: boardViewMeta,
+    async run(tx, ctx, view, canWrite) {
+      const tasks = []
+      let incomplete = false
+      for (const columnId of COLUMNS.filter((c) => !view.columns || view.columns.includes(c))) {
+        const { items, nextCursor } = await service.listTasks(tx, ctx, {
+          columnId,
+          type: view.board,
+          completed: view.completed === 'all' ? undefined : view.completed === 'completed',
+          q: view.search,
+          limit: 100,
+        })
+        tasks.push(...items)
+        incomplete ||= nextCursor !== null
+      }
+      if (view.sortBy === 'oldest') {
+        tasks.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+      }
+      if (view.sortBy === 'title') tasks.sort((a, b) => a.title.localeCompare(b.title))
+      const [keyOf, names] =
+        view.groupBy === 'board'
+          ? [(t) => t.type, view.board ? [view.board] : ['pro', 'perso']]
+          : [(t) => t.columnId, COLUMNS.filter((c) => !view.columns || view.columns.includes(c))]
+      const groups = names.map((key) => ({
+        key,
+        name: GROUP_NAMES[key],
+        tasks: tasks.filter((t) => keyOf(t) === key).map(brief),
+      }))
+      return { view, canWrite, ...(incomplete && { incomplete }), groups }
     },
   },
   {
@@ -175,7 +239,7 @@ const TOOLS = [
 ]
 
 const READ_ONLY = `
-- This token can only read. To change anything, the person needs a token with write access (in the app: Settings, API tokens).`
+- You can only read. To change anything, the person must give write access: connect again and allow changes, or make a token with write access (in the app: Settings, API tokens).`
 
 const text = (value) => [{ type: 'text', text: value }]
 
@@ -185,6 +249,7 @@ function createServer({ authInfo }) {
     { name: 'kanban', title: 'Kanban', version: '1.0.0' },
     { instructions: canWrite ? INSTRUCTIONS : INSTRUCTIONS + READ_ONLY }
   )
+  registerBoardView(server)
   for (const tool of TOOLS) {
     if (tool.write && !canWrite) continue
     server.registerTool(
@@ -194,10 +259,11 @@ function createServer({ authInfo }) {
         description: tool.description,
         inputSchema: z.strictObject(tool.input),
         annotations: { openWorldHint: false, ...tool.annotations },
+        ...(tool.meta && { _meta: tool.meta }),
       },
       async (input) => {
         try {
-          const answer = await withRLS(ctx.userId, (tx) => tool.run(tx, ctx, input))
+          const answer = await withRLS(ctx.userId, (tx) => tool.run(tx, ctx, input, canWrite))
           return { content: text(JSON.stringify(answer)) }
         } catch (e) {
           if (e instanceof ApiError) {
@@ -222,22 +288,25 @@ const handle = toNodeHandler(createMcpHandler(createServer, { onerror }), { oner
  * send no Origin; a page of another site is refused, as the spec asks.
  */
 export const mcp = (isAllowedOrigin) => [
-  (req, res, next) => {
+  async (req, res, next) => {
     if (!isAllowedOrigin(req.get('origin'))) {
       throw new ApiError(403, 'forbidden_origin', 'MCP is not open to web pages. Use /api/v1.')
     }
     // Only a token: the browser's session never opens this door.
     if (req.get('authorization') === undefined) {
-      res.set('WWW-Authenticate', 'Bearer')
+      res.set('WWW-Authenticate', await challenge())
       throw new ApiError(
         401,
         'unauthorized',
-        'Send "Authorization: Bearer <token>". Create the token in the app: Settings, API tokens.'
+        'Connect your account, or send "Authorization: Bearer <token>" with a token made in the app: Settings, API tokens.'
       )
     }
     next()
   },
-  authenticate,
+  (req, res, next) =>
+    /^Bearer\s+kbn_/i.test(req.get('authorization'))
+      ? authenticate(req, res, next)
+      : authenticateOAuth(req, res, next),
   async (req, res) => {
     const client = clientName(req.get('x-client') ?? req.get('user-agent'))
     const ctx = {

@@ -34,7 +34,7 @@ const FEATURES = [
     title: 'Agent Ready',
     color: 'bg-[#FFB7C5]',
     Icon: Plug,
-    text: 'Plug in your AI agent (MCP), a script or your own interface on the public API. A log shows what they did, and one click undoes their deletions.',
+    text: 'Connect your AI assistant in one click (MCP), or plug a script or your own interface into the public API. A log shows what they did, and one click undoes their deletions.',
   },
   {
     title: 'No Lock-In',
