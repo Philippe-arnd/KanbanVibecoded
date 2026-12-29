@@ -1,12 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, act, waitFor } from '@testing-library/react'
-import { useTasks, SAVE_DELAY_MS, UNDO_DELAY_MS } from './useTasks'
+import { renderHook, act, cleanup, waitFor } from '@testing-library/react'
+import { useTasks, REFRESH_MS, SAVE_DELAY_MS, UNDO_DELAY_MS } from './useTasks'
 import { settleWork } from '../utils/pendingWork'
 
 const session = { user: { id: 'u1' } }
+const ONE = '00000000-0000-4000-8000-000000000001'
+const TWO = '00000000-0000-4000-8000-000000000002'
+const NEW = '00000000-0000-4000-8000-000000000042'
 const serverTasks = [
   {
-    id: 1,
+    id: ONE,
     title: 'one',
     columnId: 'today',
     type: 'pro',
@@ -15,7 +18,7 @@ const serverTasks = [
     subtasks: [],
   },
   {
-    id: 2,
+    id: TWO,
     title: 'two',
     columnId: 'today',
     type: 'pro',
@@ -28,17 +31,22 @@ const serverTasks = [
 const json = (body, status = 200) =>
   Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) })
 
+// GET /api/v1/sync: the whole board, or what `changed` says
+const board = (tasks, changed = tasks) =>
+  json({ changed, ids: tasks.map((t) => t.id), hasMore: false, cursor: 'c1' })
+
 let fetchMock
 
 beforeEach(() => {
   fetchMock = vi.fn((url, init = {}) => {
-    if (url === '/api/tasks' && (init.method ?? 'GET') === 'GET') return json(serverTasks)
+    if (url === '/api/v1/sync' && (init.method ?? 'GET') === 'GET') return board(serverTasks)
     return json({ ok: true })
   })
   vi.stubGlobal('fetch', fetchMock)
 })
 
 afterEach(() => {
+  cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -55,7 +63,7 @@ async function setup(options) {
 describe('useTasks', () => {
   it('loads the tasks of the signed-in user', async () => {
     const { result } = await setup()
-    expect(result.current.tasks.map((t) => t.id)).toEqual([1, 2])
+    expect(result.current.tasks.map((t) => t.id)).toEqual([ONE, TWO])
   })
 
   it('returns no tasks without a session', () => {
@@ -72,59 +80,59 @@ describe('useTasks', () => {
         new Promise((resolve) => answers.push(() => resolve({ ok: true, json: async () => ({}) })))
     )
     act(() => {
-      result.current.updateTask({ id: 1, title: 'one!', subtasks: [] })
-      result.current.deleteTask(2)
+      result.current.updateTask({ id: ONE, title: 'one!', subtasks: [] })
+      result.current.deleteTask(TWO)
     })
     const settled = vi.fn()
     const done = settleWork().then(settled)
     await waitFor(() => expect(answers).toHaveLength(2))
-    expect(calls('PUT')).toHaveLength(1)
+    expect(calls('PATCH')).toHaveLength(1)
     expect(calls('DELETE')).toHaveLength(1)
     expect(settled).not.toHaveBeenCalled()
     answers.forEach((answer) => answer())
     await done
   })
 
-  it('debounces modal edits into one PUT', async () => {
+  it('debounces modal edits into one PATCH', async () => {
     const { result } = await setup()
     vi.useFakeTimers()
     act(() => {
-      result.current.updateTask({ id: 1, title: 'o', subtasks: [] })
-      result.current.updateTask({ id: 1, title: 'on', subtasks: [] })
-      result.current.updateTask({ id: 1, title: 'one!', subtasks: [] })
+      result.current.updateTask({ id: ONE, title: 'o', subtasks: [] })
+      result.current.updateTask({ id: ONE, title: 'on', subtasks: [] })
+      result.current.updateTask({ id: ONE, title: 'one!', subtasks: [] })
     })
     expect(result.current.tasks[0].title).toBe('one!')
-    expect(calls('PUT')).toHaveLength(0)
+    expect(calls('PATCH')).toHaveLength(0)
     act(() => vi.advanceTimersByTime(SAVE_DELAY_MS))
-    expect(calls('PUT')).toHaveLength(1)
-    expect(JSON.parse(calls('PUT')[0][1].body)).toEqual({ title: 'one!', subtasks: [] })
+    expect(calls('PATCH')).toHaveLength(1)
+    expect(JSON.parse(calls('PATCH')[0][1].body)).toEqual({ title: 'one!', subtasks: [] })
   })
 
   it('keeps the other fields when the modal sends a stale task', async () => {
     const { result } = await setup()
-    await act(() => result.current.toggleTask(1))
-    act(() => result.current.updateTask({ id: 1, title: 'x', subtasks: [], completed: false }))
+    await act(() => result.current.toggleTask(ONE))
+    act(() => result.current.updateTask({ id: ONE, title: 'x', subtasks: [], completed: false }))
     expect(result.current.tasks[0].completed).toBe(true)
   })
 
   it('flushTask sends a pending edit at once', async () => {
     const { result } = await setup()
-    act(() => result.current.updateTask({ id: 1, title: 'now', subtasks: [] }))
-    act(() => result.current.flushTask(1))
-    expect(calls('PUT')).toHaveLength(1)
+    act(() => result.current.updateTask({ id: ONE, title: 'now', subtasks: [] }))
+    act(() => result.current.flushTask(ONE))
+    expect(calls('PATCH')).toHaveLength(1)
   })
 
   it('deletes after the undo delay, in one request', async () => {
     const { result } = await setup()
     vi.useFakeTimers()
     act(() => {
-      result.current.deleteTask(1)
+      result.current.deleteTask(ONE)
     })
-    expect(result.current.tasks.map((t) => t.id)).toEqual([2])
+    expect(result.current.tasks.map((t) => t.id)).toEqual([TWO])
     expect(calls('DELETE')).toHaveLength(0)
     act(() => vi.advanceTimersByTime(UNDO_DELAY_MS))
     expect(calls('DELETE')).toHaveLength(1)
-    expect(JSON.parse(calls('DELETE')[0][1].body)).toEqual({ ids: [1] })
+    expect(JSON.parse(calls('DELETE')[0][1].body)).toEqual({ ids: [ONE] })
   })
 
   it('undo brings the task back and sends nothing', async () => {
@@ -132,10 +140,10 @@ describe('useTasks', () => {
     vi.useFakeTimers()
     let undo
     act(() => {
-      undo = result.current.deleteTask(1)
+      undo = result.current.deleteTask(ONE)
     })
     act(() => undo())
-    expect(result.current.tasks.map((t) => t.id)).toEqual([1, 2])
+    expect(result.current.tasks.map((t) => t.id)).toEqual([ONE, TWO])
     act(() => vi.advanceTimersByTime(UNDO_DELAY_MS))
     expect(calls('DELETE')).toHaveLength(0)
   })
@@ -146,18 +154,18 @@ describe('useTasks', () => {
     act(() => {
       result.current.clearCompletedTasks('today', 'pro')
     })
-    expect(result.current.tasks.map((t) => t.id)).toEqual([1])
+    expect(result.current.tasks.map((t) => t.id)).toEqual([ONE])
     act(() => vi.advanceTimersByTime(UNDO_DELAY_MS))
-    expect(JSON.parse(calls('DELETE')[0][1].body)).toEqual({ ids: [2] })
+    expect(JSON.parse(calls('DELETE')[0][1].body)).toEqual({ ids: [TWO] })
   })
 
   it('reports a refused write and reloads the board', async () => {
     const onError = vi.fn()
     const { result } = await setup({ onError })
     fetchMock.mockImplementation((url, init = {}) =>
-      (init.method ?? 'GET') === 'PUT' ? json({ error: 'nope' }, 500) : json(serverTasks)
+      (init.method ?? 'GET') === 'PATCH' ? json({ error: 'nope' }, 500) : board(serverTasks)
     )
-    await act(() => result.current.toggleTask(1))
+    await act(() => result.current.toggleTask(ONE))
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
     // The reload puts the server's state back
     await waitFor(() => expect(result.current.tasks[0].completed).toBe(false))
@@ -173,15 +181,15 @@ describe('useTasks', () => {
   it('does not save an empty title, only the subtasks', async () => {
     const { result } = await setup()
     vi.useFakeTimers()
-    act(() => result.current.updateTask({ id: 1, title: '  ', subtasks: [] }))
+    act(() => result.current.updateTask({ id: ONE, title: '  ', subtasks: [] }))
     act(() => vi.advanceTimersByTime(SAVE_DELAY_MS))
-    expect(JSON.parse(calls('PUT')[0][1].body)).toEqual({ subtasks: [] })
+    expect(JSON.parse(calls('PATCH')[0][1].body)).toEqual({ subtasks: [] })
   })
 
   it('never writes back a task the server could not decrypt', async () => {
     fetchMock.mockImplementation((url, init = {}) =>
       (init.method ?? 'GET') === 'GET'
-        ? json([
+        ? board([
             { ...serverTasks[0], title: '(unreadable task)', unreadable: true },
             serverTasks[1],
           ])
@@ -189,9 +197,9 @@ describe('useTasks', () => {
     )
     const { result } = await setup()
     vi.useFakeTimers()
-    act(() => result.current.updateTask({ id: 1, title: 'typed over', subtasks: [] }))
+    act(() => result.current.updateTask({ id: ONE, title: 'typed over', subtasks: [] }))
     act(() => vi.advanceTimersByTime(SAVE_DELAY_MS))
-    expect(calls('PUT')).toHaveLength(0)
+    expect(calls('PATCH')).toHaveLength(0)
   })
 
   it(
@@ -200,7 +208,7 @@ describe('useTasks', () => {
       let answerPost
       fetchMock.mockImplementation((url, init = {}) => {
         const method = init.method ?? 'GET'
-        if (method === 'GET') return json(serverTasks)
+        if (method === 'GET') return board(serverTasks)
         if (method === 'POST')
           return new Promise((resolve) => {
             answerPost = () =>
@@ -208,7 +216,7 @@ describe('useTasks', () => {
                 ok: true,
                 status: 200,
                 json: () =>
-                  Promise.resolve([{ ...serverTasks[0], id: 42, title: 'new', position: 3000 }]),
+                  Promise.resolve({ ...serverTasks[0], id: NEW, title: 'new', position: 3000 }),
               })
           })
         return json({ ok: true })
@@ -227,12 +235,78 @@ describe('useTasks', () => {
         await adding
       })
       // Not put back on the board, and deleted on the server after the undo delay
-      expect(result.current.tasks.map((t) => t.id)).toEqual([1, 2])
+      expect(result.current.tasks.map((t) => t.id)).toEqual([ONE, TWO])
       await waitFor(() => expect(calls('DELETE')).toHaveLength(1), {
         timeout: UNDO_DELAY_MS + 1000,
       })
-      expect(JSON.parse(calls('DELETE')[0][1].body)).toEqual({ ids: [42] })
+      expect(JSON.parse(calls('DELETE')[0][1].body)).toEqual({ ids: [NEW] })
     },
     UNDO_DELAY_MS + 3000
   )
+
+  it('moves a task next to its new neighbour, and takes the server’s position', async () => {
+    const { result } = await setup()
+    fetchMock.mockImplementation(() => json({ ...serverTasks[0], position: 7000 }))
+    act(() => result.current.moveTask({ id: ONE }, { id: TWO, data: { current: {} } }))
+    expect(result.current.tasks.map((t) => t.id)).toEqual([TWO, ONE])
+    await waitFor(() => expect(result.current.tasks[1].position).toBe(7000))
+    const [url, init] = calls('POST')[0]
+    expect(url).toBe(`/api/v1/tasks/${ONE}/move`)
+    expect(JSON.parse(init.body)).toEqual({ columnId: 'today', after: TWO })
+  })
+
+  describe('changes made elsewhere', () => {
+    const refocus = () => act(async () => void window.dispatchEvent(new Event('focus')))
+    const elsewhere = [{ ...serverTasks[0], title: 'changed by an agent' }]
+
+    it('come in when the app is back in front, and after a while', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const { result } = await setup()
+      fetchMock.mockImplementation(() => board(elsewhere))
+      await refocus()
+      expect(fetchMock.mock.lastCall[0]).toBe('/api/v1/sync?cursor=c1')
+      expect(result.current.tasks.map((t) => t.title)).toEqual(['changed by an agent'])
+      fetchMock.mockImplementation(() => board([...elsewhere, serverTasks[1]], [serverTasks[1]]))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(REFRESH_MS)))
+      expect(result.current.tasks).toHaveLength(2)
+    })
+
+    it('never overwrite an edit that is not saved yet', async () => {
+      const { result } = await setup()
+      fetchMock.mockClear()
+      act(() => result.current.updateTask({ id: ONE, title: 'typing', subtasks: [] }))
+      await refocus()
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('are dropped when the user acts while they are on their way', async () => {
+      const { result } = await setup()
+      let answer
+      fetchMock.mockImplementation((url) =>
+        url.includes('sync')
+          ? new Promise((resolve) => (answer = () => resolve(board(elsewhere))))
+          : json({ ok: true })
+      )
+      await refocus()
+      await act(() => result.current.toggleTask(ONE))
+      await act(async () => answer())
+      expect(result.current.tasks[0]).toMatchObject({ title: 'one', completed: true })
+      expect(result.current.tasks).toHaveLength(2)
+    })
+
+    it('do not bring back a task whose deletion can still be undone', async () => {
+      const { result } = await setup()
+      act(() => void result.current.deleteTask(ONE))
+      fetchMock.mockImplementation(() => board(serverTasks))
+      await refocus()
+      expect(result.current.tasks.map((t) => t.id)).toEqual([TWO])
+    })
+
+    it('wait while a task is open', async () => {
+      await setup({ paused: true })
+      fetchMock.mockClear()
+      await refocus()
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+  })
 })

@@ -2,52 +2,51 @@ import { useState, useEffect, useLayoutEffect, useTransition, useCallback, useRe
 import { computeMove } from '../utils/positions'
 import { lensTrack } from '../openlens.js'
 import { FLUSH_EVENT, trackWork } from '../utils/pendingWork'
+import { createKanbanApi } from '../lib/kanban-api'
 
-const API_URL = '/api'
 // Edits in the details modal are saved this long after the last keystroke,
 // not once per keystroke.
 export const SAVE_DELAY_MS = 600
 // A deletion is sent this long after the click, so it can be undone.
 export const UNDO_DELAY_MS = 5000
+// While the app is on screen, changes made elsewhere (another device, a script,
+// an agent) are fetched this often, and when it comes back to the front.
+export const REFRESH_MS = 60_000
+// DELETE /api/v1/tasks takes at most this many ids.
+const MAX_IDS = 500
 
 // Titles travel in clear over HTTPS: the server encrypts them at rest
 // (server/crypto.js), with a key the browser never sees.
 const normalize = (task) => ({ ...task, subtasks: task.subtasks || [] })
 
 const subtasksBody = (subtasks) =>
-  (subtasks || []).map((st) => ({ id: st.id, title: st.title, completed: !!st.completed }))
+  (subtasks || []).map((st) => ({ id: String(st.id), title: st.title, completed: !!st.completed }))
 
-// fetch() only rejects on network errors: an HTTP error must throw too, so the
-// optimistic update is undone.
 // Browsers refuse keepalive requests above 64 KB: a larger body goes as a
 // normal request (it may not finish if the page is closing, but it is not dropped).
 const KEEPALIVE_MAX = 60_000
+const small = (body) => JSON.stringify(body).length <= KEEPALIVE_MAX
 
-async function request(path, { method = 'GET', body, keepalive } = {}) {
-  const json = body ? JSON.stringify(body) : undefined
-  const res = await fetch(`${API_URL}${path}`, {
-    method,
-    credentials: 'include',
-    keepalive: keepalive && (json?.length ?? 0) <= KEEPALIVE_MAX,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: json,
-  })
-  if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status}`)
-  return res.json()
-}
-
+const api = createKanbanApi()
 // Writes are tracked: the update banner waits for them before reloading.
-const api = (path, options) => {
-  const sent = request(path, options)
-  return (options?.method ?? 'GET') === 'GET' ? sent : trackWork(sent)
+const write = {
+  create: (body) => trackWork(api.createTask(body)),
+  update: (id, body, keepalive) =>
+    trackWork(api.updateTask(id, body, { keepalive: keepalive && small(body) })),
+  move: (id, body) => trackWork(api.moveTask(id, body)),
+  delete: (ids, keepalive) => trackWork(api.deleteTasks({ ids }, { keepalive })),
 }
+
+// A task being created has a temporary id until the server gives its own.
+const isServerId = (id) => !String(id).startsWith('tmp-')
+const byPosition = (a, b) => a.position - b.position
 
 /**
  * All task state and API calls of the board.
  * `onError(message)` is called when a write fails (the board is then reloaded
  * from the server) or the tasks cannot be loaded.
  */
-export function useTasks(session, { onError } = {}) {
+export function useTasks(session, { onError, paused = false } = {}) {
   const userId = session?.user?.id
   const [tasks, setTasks] = useState([])
   const [loading, startTransition] = useTransition()
@@ -68,28 +67,83 @@ export function useTasks(session, { onError } = {}) {
   // Tasks being created: temporary id -> promise of the server id (null if the
   // create failed). Actions on a task before its POST answers wait on it.
   const pendingCreates = useRef(new Map())
-  // Server ids: a number at once; a temporary id once its POST has answered.
+  // Where the last sync stopped, and what tells that a refresh would undo
+  // something the user just did: writes on their way, and local changes.
+  const cursor = useRef(null)
+  const openWrites = useRef(0)
+  const localChanges = useRef(0)
+  const guarded = useCallback((promise) => {
+    openWrites.current++
+    localChanges.current++
+    const done = () => void openWrites.current--
+    Promise.resolve(promise).then(done, done)
+    return promise
+  }, [])
+  // Server ids: known at once; a temporary id once its POST has answered.
   // Known ids stay synchronous, so a request leaves in the same tick.
   const withServerIds = useCallback((ids, fn) => {
-    if (ids.every((id) => typeof id === 'number')) return Promise.resolve(fn(ids))
+    if (ids.every(isServerId)) return Promise.resolve(fn(ids))
     return Promise.all(
-      ids.map((id) => (typeof id === 'number' ? id : (pendingCreates.current.get(id) ?? null)))
+      ids.map((id) => (isServerId(id) ? id : (pendingCreates.current.get(id) ?? null)))
     ).then(fn) // null where a create failed, in the order of ids
+  }, [])
+
+  // Tasks whose deletion is still undoable stay hidden.
+  const hiddenIds = () => new Set([...pendingDeletes.current.values()].flatMap((d) => d.ids))
+
+  // Every page of what changed since `from` (the whole board when null).
+  const pull = useCallback(async (from) => {
+    const changed = new Map()
+    let page = { cursor: from }
+    do {
+      page = await api.syncTasks(page.cursor ? { cursor: page.cursor } : {})
+      page.changed.forEach((t) => changed.set(t.id, normalize(t)))
+    } while (page.hasMore)
+    return { changed, ids: new Set(page.ids), cursor: page.cursor }
   }, [])
 
   const fetchTasks = useCallback(async () => {
     try {
-      const data = await api('/tasks')
-      // Tasks whose deletion is still undoable stay hidden.
-      const hidden = new Set([...pendingDeletes.current.values()].flatMap((d) => d.ids))
-      setTasks((data || []).filter((t) => !hidden.has(t.id)).map(normalize))
+      const board = await pull(null)
+      cursor.current = board.cursor
+      const hidden = hiddenIds()
+      setTasks(
+        [...board.changed.values()]
+          .filter((t) => board.ids.has(t.id) && !hidden.has(t.id))
+          .sort(byPosition)
+      )
       // OpenLens: the board's success event (openlens.features.yaml, `board`)
       lensTrack('board_loaded')
     } catch (error) {
       console.error('Error loading tasks:', error.message)
       onErrorRef.current?.("Couldn't load your tasks. Check your connection.")
     }
-  }, [])
+  }, [pull])
+
+  // Brings in what other clients changed. Gives up, until next time, whenever
+  // something typed or clicked here has not reached the server yet.
+  const refresh = useCallback(async () => {
+    const busy = () => openWrites.current > 0 || pendingSaves.current.size > 0
+    if (!cursor.current || busy()) return
+    const before = localChanges.current
+    try {
+      const news = await pull(cursor.current)
+      if (busy() || localChanges.current !== before) return
+      cursor.current = news.cursor
+      const hidden = hiddenIds()
+      setTasks((prev) => {
+        const kept = prev.filter((t) => news.ids.has(t.id) && !news.changed.has(t.id))
+        const fresh = [...news.changed.values()].filter(
+          (t) => news.ids.has(t.id) && !hidden.has(t.id)
+        )
+        // Same board: same array, so nothing renders again.
+        if (fresh.length === 0 && kept.length === prev.length) return prev
+        return [...kept, ...fresh].sort(byPosition)
+      })
+    } catch {
+      // Offline, or signed out: the next user action will say so.
+    }
+  }, [pull])
 
   // After a failed write, the server's state is the truth.
   const resync = useCallback(
@@ -107,18 +161,31 @@ export function useTasks(session, { onError } = {}) {
     if (userId) startTransition(fetchTasks)
   }, [userId, fetchTasks])
 
+  // `paused`: a task is open in the details window, which holds its own copy.
+  useEffect(() => {
+    if (!userId || paused) return
+    const ifVisible = () => document.visibilityState === 'visible' && refresh()
+    const timer = setInterval(ifVisible, REFRESH_MS)
+    document.addEventListener('visibilitychange', ifVisible)
+    window.addEventListener('focus', ifVisible)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', ifVisible)
+      window.removeEventListener('focus', ifVisible)
+    }
+  }, [userId, paused, refresh])
+
   const flushSave = useCallback(
     (id, { keepalive = false } = {}) => {
       const pending = pendingSaves.current.get(id)
       if (!pending) return
       clearTimeout(pending.timer)
       pendingSaves.current.delete(id)
-      return withServerIds(
-        [id],
-        ([sid]) => sid && api(`/tasks/${sid}`, { method: 'PUT', body: pending.body, keepalive })
+      return guarded(
+        withServerIds([id], ([sid]) => sid && write.update(sid, pending.body, keepalive))
       ).catch(resync('editing task'))
     },
-    [resync, withServerIds]
+    [guarded, resync, withServerIds]
   )
 
   const commitDelete = useCallback(
@@ -127,14 +194,18 @@ export function useTasks(session, { onError } = {}) {
       if (!pending) return
       clearTimeout(pending.timer)
       pendingDeletes.current.delete(token)
-      return withServerIds(pending.ids, (resolved) => {
-        const ids = resolved.filter((id) => id !== null)
-        return ids.length > 0 && api('/tasks', { method: 'DELETE', body: { ids }, keepalive })
-      })
+      return guarded(
+        withServerIds(pending.ids, (resolved) => {
+          const ids = resolved.filter((id) => id !== null)
+          const chunks = []
+          for (let i = 0; i < ids.length; i += MAX_IDS) chunks.push(ids.slice(i, i + MAX_IDS))
+          return Promise.all(chunks.map((chunk) => write.delete(chunk, keepalive)))
+        })
+      )
         .then(() => lensTrack(pending.event))
         .catch(resync('deleting'))
     },
-    [resync, withServerIds]
+    [guarded, resync, withServerIds]
   )
 
   // Sends every pending save and deletion now. Awaited before logging out:
@@ -162,6 +233,7 @@ export function useTasks(session, { onError } = {}) {
 
   const scheduleSave = useCallback(
     (id, body) => {
+      localChanges.current++
       const saves = pendingSaves.current
       const previous = saves.get(id)
       if (previous) clearTimeout(previous.timer)
@@ -176,12 +248,11 @@ export function useTasks(session, { onError } = {}) {
       // A debounced edit of the same task goes first, so it cannot overwrite this one.
       flushSave(id)
       // A task still being created waits for its server id.
-      return withServerIds(
-        [id],
-        ([sid]) => sid && api(`/tasks/${sid}`, { method: 'PUT', body })
-      ).catch(resync(label))
+      return guarded(withServerIds([id], ([sid]) => sid && write.update(sid, body))).catch(
+        resync(label)
+      )
     },
-    [flushSave, resync, withServerIds]
+    [flushSave, guarded, resync, withServerIds]
   )
 
   const addTask = useCallback(
@@ -202,16 +273,11 @@ export function useTasks(session, { onError } = {}) {
       }
       setTasks((prev) => [...prev, newTask])
 
-      const created = api('/tasks', {
-        method: 'POST',
-        body: { title, columnId: 'today', type: mode, subtasks: [], position },
-      }).then(
-        ([saved]) => saved ?? null,
-        (error) => {
-          console.error('Error adding task:', error)
-          return null
-        }
-      )
+      // The server puts it at the end of Today.
+      const created = guarded(write.create({ title, type: mode })).catch((error) => {
+        console.error('Error adding task:', error)
+        return null
+      })
       pendingCreates.current.set(
         tempId,
         created.then((saved) => saved?.id ?? null)
@@ -221,14 +287,23 @@ export function useTasks(session, { onError } = {}) {
         // Keep the local row (it may have been edited, moved or completed in
         // the meantime: those changes are sent once the id is known).
         setTasks((prev) =>
-          prev.map((t) => (t.id === tempId ? { ...normalize(saved), ...t, id: saved.id } : t))
+          prev.map((t) =>
+            t.id === tempId
+              ? {
+                  ...normalize(saved),
+                  ...t,
+                  id: saved.id,
+                  position: t.position === position ? saved.position : t.position,
+                }
+              : t
+          )
         )
       } else {
         setTasks((prev) => prev.filter((t) => t.id !== tempId))
         onErrorRef.current?.("Couldn't add the task.")
       }
     },
-    [userId]
+    [userId, guarded]
   )
 
   /**
@@ -240,6 +315,7 @@ export function useTasks(session, { onError } = {}) {
     (ids, event) => {
       const removed = tasksRef.current.filter((t) => ids.includes(t.id))
       if (removed.length === 0) return () => {}
+      localChanges.current++
       const removedIds = removed.map((t) => t.id)
       // Pending edits of these tasks have nothing left to save.
       removedIds.forEach((id) => {
@@ -265,6 +341,7 @@ export function useTasks(session, { onError } = {}) {
         if (!pending) return
         clearTimeout(pending.timer)
         pendingDeletes.current.delete(token)
+        localChanges.current++
         setTasks((prev) => {
           const present = new Set(prev.map((t) => t.id))
           return [...prev, ...removed.filter((t) => !present.has(t.id))].sort(
@@ -330,26 +407,33 @@ export function useTasks(session, { onError } = {}) {
       )
       if (!move) return
       setTasks(move.tasks)
-      if (move.changes.length === 1) {
-        const [{ id, columnId, position }] = move.changes
-        updateRemote(id, { columnId, position }, 'moving task')
-      } else {
-        // The column was renumbered: every position in one request.
-        move.changes.forEach((c) => flushSave(c.id))
-        const ids = move.changes.map((c) => c.id)
-        withServerIds(ids, (resolved) => {
-          // Same order as ids; a task whose create failed is left out.
-          const byTemp = new Map(ids.map((id, i) => [id, resolved[i]]))
-          const positions = move.changes
-            .map((c) => ({ ...c, id: typeof c.id === 'number' ? c.id : byTemp.get(c.id) }))
-            .filter((c) => typeof c.id === 'number')
-          return (
-            positions.length > 0 && api('/tasks/positions', { method: 'PUT', body: { positions } })
+      // The server works out the position from the neighbour (docs/api.md).
+      const { columnId } = move.tasks.find((t) => t.id === active.id)
+      const column = move.tasks.filter((t) => t.columnId === columnId)
+      const at = column.findIndex((t) => t.id === active.id)
+      const [side, neighbour] =
+        at > 0 ? ['after', column[at - 1]] : ['before', column[at + 1] ?? null]
+      flushSave(active.id)
+      const ids = neighbour ? [active.id, neighbour.id] : [active.id]
+      guarded(
+        withServerIds(
+          ids,
+          ([sid, other]) => sid && write.move(sid, { columnId, ...(other && { [side]: other }) })
+        )
+      )
+        .then((saved) => {
+          if (!saved) return
+          setTasks((prev) =>
+            prev.map((t) =>
+              t.id === saved.id && t.columnId === saved.columnId
+                ? { ...t, position: saved.position }
+                : t
+            )
           )
-        }).catch(resync('moving task'))
-      }
+        })
+        .catch(resync('moving task'))
     },
-    [updateRemote, flushSave, resync, withServerIds]
+    [flushSave, guarded, resync, withServerIds]
   )
 
   // For components: fire and forget (flushSave's promise is for flushPending).

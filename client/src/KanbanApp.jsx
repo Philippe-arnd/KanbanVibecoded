@@ -33,6 +33,12 @@ const TaskDetailsModal = lazy(() =>
 const DataDialog = lazy(() =>
   import('./components/DataDialog').then((m) => ({ default: m.DataDialog }))
 )
+const HistoryDialog = lazy(() =>
+  import('./components/HistoryDialog').then((m) => ({ default: m.HistoryDialog }))
+)
+const TokensDialog = lazy(() =>
+  import('./components/TokensDialog').then((m) => ({ default: m.TokensDialog }))
+)
 
 const COLUMNS = [
   { id: 'today', title: 'Today', headerBg: 'bg-[#FFC8A2]' }, // Salmon
@@ -57,6 +63,15 @@ export default function KanbanApp() {
   const navigate = useNavigate()
   const toast = useToast()
   const onError = useCallback((message) => toast({ message, tone: 'error' }), [toast])
+  const [showChangePassword, setShowChangePassword] = useState(false)
+  const [openWindow, setOpenWindow] = useState(null) // a settings window (SettingsMenu)
+  const closeWindow = () => setOpenWindow(null)
+  const [mode, setMode] = useState(() =>
+    localStorage.getItem('kanban-mode') === 'perso' ? 'perso' : 'pro'
+  )
+  const [activeTask, setActiveTask] = useState(null)
+  const [selectedTask, setSelectedTask] = useState(null) // For the modal
+  const editedTaskRef = useRef(null)
   const {
     tasks,
     loading,
@@ -69,16 +84,7 @@ export default function KanbanApp() {
     clearCompletedTasks,
     moveTask,
     reload,
-  } = useTasks(session, { onError })
-
-  const [showChangePassword, setShowChangePassword] = useState(false)
-  const [showData, setShowData] = useState(false)
-  const [mode, setMode] = useState(() =>
-    localStorage.getItem('kanban-mode') === 'perso' ? 'perso' : 'pro'
-  )
-  const [activeTask, setActiveTask] = useState(null)
-  const [selectedTask, setSelectedTask] = useState(null) // For the modal
-  const editedTaskRef = useRef(null)
+  } = useTasks(session, { onError, paused: selectedTask !== null })
   const { canInstall, install: installApp } = useInstallApp()
 
   // The board you left is the one you come back to.
@@ -171,7 +177,9 @@ export default function KanbanApp() {
           />
         )}
 
-        {showData && <DataDialog onClose={() => setShowData(false)} onImported={reload} />}
+        {openWindow === 'data' && <DataDialog onClose={closeWindow} onImported={reload} />}
+        {openWindow === 'history' && <HistoryDialog onClose={closeWindow} onRestored={reload} />}
+        {openWindow === 'tokens' && <TokensDialog onClose={closeWindow} />}
 
         {selectedTask && (
           <TaskDetailsModal
@@ -205,7 +213,7 @@ export default function KanbanApp() {
           settings={{
             canInstall,
             onChangePassword: () => setShowChangePassword(true),
-            onOpenData: () => setShowData(true),
+            onOpen: setOpenWindow,
             onInstall: installApp,
             onLogout: handleLogout,
           }}

@@ -1,9 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Settings, KeyRound, Database, Download, LogOut, ShieldCheck } from 'lucide-react'
+import {
+  Settings,
+  Bot,
+  Database,
+  History,
+  KeyRound,
+  Download,
+  LogOut,
+  ShieldCheck,
+} from 'lucide-react'
+
+// The settings windows: KanbanApp opens the one with this key.
+const WINDOWS = [
+  { key: 'history', label: 'Trash and activity', Icon: History, hover: 'hover:bg-[#FFC8A2]' },
+  { key: 'data', label: 'Your data', Icon: Database, hover: 'hover:bg-[#FFDF91]' },
+  { key: 'tokens', label: 'API tokens', Icon: Bot, hover: 'hover:bg-[#C9B8F0]' },
+]
 
 // The gear menu of the board header: password, data, install, sign out.
-export function SettingsMenu({ canInstall, onChangePassword, onOpenData, onInstall, onLogout }) {
+export function SettingsMenu({ canInstall, onChangePassword, onOpen, onInstall, onLogout }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
 
@@ -55,14 +71,17 @@ export function SettingsMenu({ canInstall, onChangePassword, onOpenData, onInsta
           >
             <KeyRound size={18} /> <span>Password</span>
           </button>
-          <button
-            role="menuitem"
-            onClick={item(onOpenData)}
-            data-openlens-ignore
-            className="p-3 text-left hover:bg-[#FFDF91] flex items-center gap-3 border-b-2 border-black transition-colors font-medium"
-          >
-            <Database size={18} /> <span>Your data</span>
-          </button>
+          {WINDOWS.map(({ key, label, Icon, hover }) => (
+            <button
+              key={key}
+              role="menuitem"
+              onClick={item(() => onOpen(key))}
+              data-openlens-ignore
+              className={`p-3 text-left ${hover} flex items-center gap-3 border-b-2 border-black transition-colors font-medium`}
+            >
+              <Icon size={18} /> <span>{label}</span>
+            </button>
+          ))}
           {canInstall && (
             <button
               role="menuitem"
