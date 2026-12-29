@@ -5,12 +5,15 @@ import {
   CalendarDays,
   CheckSquare,
   Code,
+  DoorOpen,
   Lock,
   Monitor,
   MousePointer,
+  Plug,
+  Puzzle,
   WifiOff,
 } from 'lucide-react'
-import { SOURCE_URL } from './source'
+import { SOURCE_URL, isHosted } from './source'
 import { useAuth, wasSignedIn } from './hooks/useAuth'
 
 const FEATURES = [
@@ -30,7 +33,7 @@ const FEATURES = [
     title: 'Drag & Drop',
     color: 'bg-[#FFDF91]',
     Icon: MousePointer,
-    text: 'Click, hold, move. Deleted something by mistake? Hit Undo, no questions asked.',
+    text: 'Click, hold, move. Deleted something by mistake? Hit Undo, or take it out of the trash within 30 days.',
   },
   {
     title: 'Encrypted',
@@ -50,13 +53,38 @@ const FEATURES = [
     Icon: WifiOff,
     text: 'Install it on your phone or desktop. The app opens even when the modem is unplugged.',
   },
+  {
+    title: 'Agent Ready',
+    color: 'bg-[#FFC8A2]',
+    Icon: Plug,
+    text: 'Plug in your AI agent (MCP) or a script with its own token, read-only if you like. A log shows what it did, and one click undoes its deletions.',
+  },
+  {
+    title: 'Bring Your Own UI',
+    color: 'bg-[#FFB7C5]',
+    Icon: Puzzle,
+    text: 'The app runs on a public, documented API. Build the view you want on the same board, or have an agent build it.',
+  },
+  {
+    title: 'No Lock-In',
+    color: 'bg-[#FFDF91]',
+    Icon: DoorOpen,
+    text: 'Export everything in one readable file, mirror it to your own disk, host the app yourself, or delete your account. The door is open both ways.',
+  },
 ]
 
 const SYSTEM_CHECK = [
   ['ENCRYPTION', 'AES-256-GCM'],
   ['ROW LEVEL SECURITY', 'ON'],
-  ['BACKUPS', 'DAILY + OFF-SITE'],
-  ['DOWNTIME DURING UPDATES', '0 SEC'],
+  ['EXPORT', 'OPEN FORMAT'],
+  ['ADS AND TRACKING COOKIES', 'NONE'],
+  // How our own instance is run: another host may do otherwise
+  ...(isHosted()
+    ? [
+        ['BACKUPS', 'DAILY + OFF-SITE'],
+        ['DOWNTIME DURING UPDATES', '0 SEC'],
+      ]
+    : []),
 ]
 
 export function Landing() {
@@ -103,7 +131,7 @@ export function Landing() {
         {/* HERO SECTION */}
         <div className="p-8 md:p-20 flex flex-col items-center text-center border-b-2 border-black bg-graphy">
           <div className="inline-block bg-[#FFC8A2] border-2 border-black px-4 py-1 mb-6 font-bold text-sm shadow-[4px_4px_0px_black] rotate-2">
-            NEW! NOW WITH UNDO
+            NEW! OPEN TO YOUR AGENTS
           </div>
           <h1 className="text-4xl md:text-7xl font-black mb-6 uppercase tracking-tighter leading-none">
             Manage your life
@@ -112,7 +140,8 @@ export function Landing() {
           </h1>
           <p className="text-lg md:text-xl mb-10 max-w-2xl font-bold text-gray-700">
             No more soft and round modern software. Discover the raw power of Neo-Retro Kanban.
-            Organize your Pro and Personal tasks with a style that rocks.
+            Organize your Pro and Personal tasks with a style that rocks. Your board, your data,
+            your agents.
           </p>
           <div className="flex flex-col md:flex-row gap-6">
             <Link
