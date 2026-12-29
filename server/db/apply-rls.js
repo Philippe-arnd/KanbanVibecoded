@@ -1,5 +1,6 @@
 import { adminDb } from './index.js'
 import { sql } from 'drizzle-orm'
+import pg from 'pg'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -19,15 +20,41 @@ export function appRoleFromUrl(url) {
   }
 }
 
+// Makes the app role when it is missing: a first start, or a database restored
+// from a dump (dumps hold no roles). Both connection strings must name the same
+// server, or the role would appear on the wrong one.
+async function createAppRole(role) {
+  const app = new URL(process.env.DATABASE_URL)
+  const admin = new URL(process.env.ADMIN_DATABASE_URL)
+  if (app.host !== admin.host || app.pathname !== admin.pathname || !app.password) return false
+  const password = pg.escapeLiteral(decodeURIComponent(app.password))
+  try {
+    await adminDb.execute(
+      sql`CREATE ROLE ${sql.identifier(role)} LOGIN PASSWORD ${sql.raw(password)}`
+    )
+  } catch (e) {
+    // The message of a failed query holds the query, password included
+    // eslint-disable-next-line preserve-caught-error -- the original error holds the password
+    throw new Error(`cannot create the role "${role}": ${e.cause?.message ?? 'unknown error'}`)
+  }
+  console.log(`[RLS] App role "${role}" created.`)
+  return true
+}
+
 async function grantAppRole() {
   const role = appRoleFromUrl(process.env.DATABASE_URL)
   if (!role) {
     console.warn('[RLS] DATABASE_URL has no usable role name: grants skipped.')
     return
   }
-  const { rows } = await adminDb.execute(
-    sql`SELECT rolsuper, rolbypassrls, rolname = current_user AS is_admin FROM pg_roles WHERE rolname = ${role}`
-  )
+  const find = async () =>
+    (
+      await adminDb.execute(
+        sql`SELECT rolsuper, rolbypassrls, rolname = current_user AS is_admin FROM pg_roles WHERE rolname = ${role}`
+      )
+    ).rows
+  let rows = await find()
+  if (rows.length === 0 && (await createAppRole(role))) rows = await find()
   if (rows.length === 0) {
     console.warn(`[RLS] Role "${role}" from DATABASE_URL does not exist: grants skipped.`)
     return

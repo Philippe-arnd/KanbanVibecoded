@@ -1,0 +1,6 @@
+# Added to docker-compose.yml by the .env that scripts/setup.sh writes: opens
+# the app on this machine only. See docs/self-hosting.md.
+services:
+  app:
+    ports:
+      - '127.0.0.1:${KANBAN_PORT:-3000}:3000'
