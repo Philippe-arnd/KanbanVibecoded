@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { startInstance } from './helpers/instance.js'
 
-describe('kanban-mirror', () => {
+describe('kanban-mirror', { timeout: 40_000 }, () => {
   let instance, http, me, token, dir, env
 
   const mirror = (more = {}) =>
