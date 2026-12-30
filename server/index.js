@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url'
 import { toNodeHandler } from 'better-auth/node'
 import { auth } from './auth.js'
 import { getSession } from './session.js'
+import { isAllowedOrigin } from './origins.js'
 import { v1 } from './v1/index.js'
 import { v1Errors } from './v1/errors.js'
 import { mcp } from './mcp.js'
@@ -91,12 +92,7 @@ app.use((req, res, next) => {
 // The browser app is served from the same origin as the API, so CORS is only
 // needed for the Vite dev server. Unknown origins get no CORS headers (the
 // browser then blocks the response): a credentialed API must not echo any origin.
-const devOrigins = isProduction ? [] : ['http://localhost:5173', 'http://127.0.0.1:5173']
-const isAllowedOrigin = (origin) =>
-  !origin ||
-  devOrigins.includes(origin) ||
-  origin === process.env.BETTER_AUTH_URL ||
-  origin === process.env.BETTER_AUTH_BASE_URL
+// Which ones are known: server/origins.js.
 // Other people's front-ends call /api/v1 with a token, from anywhere.
 // Without "Allow-Credentials", browsers never let such a page use the cookies.
 app.use('/api/v1', (req, res, next) => {

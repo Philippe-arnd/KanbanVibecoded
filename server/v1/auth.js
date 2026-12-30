@@ -1,4 +1,5 @@
 import { auth } from '../auth.js'
+import { isAllowedOrigin } from '../origins.js'
 import { ApiError } from './errors.js'
 
 // What a client says it is ("X-Client: my-app/1.2"), kept in the activity log.
@@ -19,6 +20,15 @@ export async function authenticate(req, res, next) {
     const session = await auth.api.getSession({ headers: req.headers })
     if (!session) {
       throw new ApiError(401, 'unauthorized', 'Sign in, or send "Authorization: Bearer <token>".')
+    }
+    // Any page can call this API with a token, only the app with the session. Browsers already
+    // block it: this holds even if a header or a cookie setting changes one day.
+    if (!isAllowedOrigin(req.get('origin'))) {
+      throw new ApiError(
+        403,
+        'forbidden_origin',
+        "Another site must use a token, not the app's session."
+      )
     }
     req.user = { id: session.user.id }
     req.canWrite = true
