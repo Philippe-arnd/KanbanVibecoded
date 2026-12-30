@@ -119,7 +119,7 @@ node --test server/tests/test-rls.js  # RLS isolation tests (needs a Postgres, s
 | Self-hosting           | In CI                                    | Follows the self-hosting and restore guides in an empty folder |
 | Docker Validation      | In CI (Docker files), main, release tags | Docker build + Trivy CVE scan + SBOM + health check            |
 | Auto Merge             | All checks green                         | Squash merge                                                   |
-| OpenLens release       | Merge to main                            | Records the release in OpenLens (verdicts, notes)              |
+| OpenLens release       | Merge to main                            | Records the release in OpenLens (comparison, notes)            |
 | Weekly pipeline        | Sundays 03:00 UTC                        | Full PR pipeline on `main`, Docker via compose                 |
 | Release                | Manual dispatch                          | Tag `YYYY.MM.DD` + changelog + GitHub release + Docker image   |
 
