@@ -58,6 +58,7 @@ RLS isolation is implemented via a **`withRLS(userId, callback)`** helper that w
 
 Better Auth (`server/auth.js`) with Drizzle adapter. Email verification and password reset use Nodemailer (SMTP). The auth schema tables (`user`, `session`, `account`, `verification`) are defined in `server/db/schema.js` alongside the `tasks` table.
 
+- **A new password signs out the other devices**, whether changed (hook in `server/auth.js`) or reset (`revokeSessionsOnPasswordReset`): two separate settings in better-auth, tested in `password.test.js`.
 - **Deleting an account** (`server/account-deletion.js`): better-auth's `deleteUser`, password always required. Every table that references `user` in `schema.js` is emptied for that person in one transaction. **A new user-owned table must declare `.references(() => user.id)`**, or it is missed.
 - `server/accounts.js` makes a verified account without email (sandbox, seed, `scripts/create-user.js`).
 
