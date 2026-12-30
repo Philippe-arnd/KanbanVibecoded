@@ -66,6 +66,78 @@ describe('useTasks', () => {
     expect(result.current.tasks.map((t) => t.id)).toEqual([ONE, TWO])
   })
 
+  describe('a board of several pages', () => {
+    const THREE = '00000000-0000-4000-8000-000000000003'
+    const third = { ...serverTasks[0], id: THREE, title: 'three', position: 1500 }
+    const everything = [...serverTasks, third]
+    let answerSecond
+    // The first page is there; the second one waits for answerSecond().
+    async function halfway(options) {
+      fetchMock.mockImplementation((url, init = {}) => {
+        if ((init.method ?? 'GET') !== 'GET') return json({ ok: true })
+        if (url === '/api/v1/sync')
+          return json({ changed: serverTasks, ids: [], hasMore: true, cursor: 'p1' })
+        return new Promise((resolve) => {
+          answerSecond = (page) =>
+            resolve(
+              page ??
+                json({
+                  changed: [third],
+                  ids: everything.map((t) => t.id),
+                  hasMore: false,
+                  cursor: 'c1',
+                })
+            )
+        })
+      })
+      const hook = await setup(options)
+      expect(hook.result.current.loading).toBe(true)
+      return hook
+    }
+    const refocus = () => act(async () => void window.dispatchEvent(new Event('focus')))
+
+    it('shows the first page before the second one arrives', async () => {
+      const { result } = await halfway()
+      await act(async () => answerSecond())
+      expect(result.current.tasks.map((t) => t.id)).toEqual([ONE, THREE, TWO])
+      expect(result.current.loading).toBe(false)
+      await refocus()
+      expect(fetchMock.mock.lastCall[0]).toBe('/api/v1/sync?cursor=c1')
+    })
+
+    it('keeps what the user does meanwhile', async () => {
+      const { result } = await halfway()
+      await act(() => result.current.toggleTask(ONE))
+      act(() => void result.current.deleteTask(TWO))
+      await act(async () => answerSecond())
+      expect(result.current.tasks.map((t) => [t.id, t.completed])).toEqual([
+        [ONE, true],
+        [THREE, false],
+      ])
+      // The next refresh starts again from the first page: nothing changed elsewhere is lost.
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+      await refocus()
+      expect(fetchMock.mock.lastCall[0]).toBe('/api/v1/sync?cursor=p1')
+    })
+
+    it('does not bring back a task deleted for good meanwhile', async () => {
+      const { result } = await halfway()
+      act(() => void result.current.deleteTask(TWO))
+      await act(() => result.current.flushPending())
+      expect(calls('DELETE')).toHaveLength(1)
+      await act(async () => answerSecond())
+      expect(result.current.tasks.map((t) => t.id)).toEqual([ONE, THREE])
+    })
+
+    it('says so when the rest does not arrive', async () => {
+      const onError = vi.fn()
+      const { result } = await halfway({ onError })
+      await act(async () => answerSecond(json({ error: { message: 'down' } }, 500)))
+      expect(onError).toHaveBeenCalledWith(expect.stringMatching(/Some of your tasks are missing/))
+      expect(result.current.tasks).toHaveLength(2)
+    })
+  })
+
   it('returns no tasks without a session', () => {
     const { result } = renderHook(() => useTasks(null))
     expect(result.current.tasks).toEqual([])

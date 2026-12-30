@@ -72,6 +72,7 @@ export function useTasks(session, { onError, paused = false } = {}) {
   const cursor = useRef(null)
   const openWrites = useRef(0)
   const localChanges = useRef(0)
+  const loads = useRef(0) // of the whole board: only the latest one counts
   const guarded = useCallback((promise) => {
     openWrites.current++
     localChanges.current++
@@ -92,31 +93,56 @@ export function useTasks(session, { onError, paused = false } = {}) {
   const hiddenIds = () => new Set([...pendingDeletes.current.values()].flatMap((d) => d.ids))
 
   // Every page of what changed since `from` (the whole board when null).
-  const pull = useCallback(async (from) => {
+  // `onPage(changed, cursor)`: what is known so far, when more pages follow.
+  const pull = useCallback(async (from, onPage) => {
     const changed = new Map()
     let page = { cursor: from }
     do {
       page = await api.syncTasks(page.cursor ? { cursor: page.cursor } : {})
       page.changed.forEach((t) => changed.set(t.id, normalize(t)))
+      if (page.hasMore) onPage?.(changed, page.cursor)
     } while (page.hasMore)
     return { changed, ids: new Set(page.ids), cursor: page.cursor }
   }, [])
 
   const fetchTasks = useCallback(async () => {
-    try {
-      const board = await pull(null)
-      cursor.current = board.cursor
+    const load = ++loads.current
+    const before = localChanges.current
+    const opening = tasksRef.current.length === 0
+    // Ids already put on the board by a page of this load, and where it ended.
+    const shown = new Set()
+    let firstCursor = null
+    // The user can act on what is there while the rest arrives: from then on, a
+    // task on the board stays as it is, and one taken off it does not come back.
+    const acted = () => shown.size > 0 && localChanges.current !== before
+    const show = (tasks) => {
       const hidden = hiddenIds()
-      setTasks(
-        [...board.changed.values()]
-          .filter((t) => board.ids.has(t.id) && !hidden.has(t.id))
-          .sort(byPosition)
-      )
+      const keep = acted()
+      const fresh = tasks.filter((t) => !hidden.has(t.id) && !(keep && shown.has(t.id)))
+      tasks.forEach((t) => shown.add(t.id))
+      setTasks((prev) => (keep ? [...prev, ...fresh] : fresh).sort(byPosition))
+    }
+    try {
+      const board = await pull(null, (changed, pageCursor) => {
+        // An opening shows each page as it comes; a reload replaces the board at the end.
+        if (!opening || load !== loads.current) return
+        firstCursor ??= pageCursor
+        show([...changed.values()])
+      })
+      if (load !== loads.current) return // a newer load has the last word
+      // Changes made elsewhere to a task that stayed as it is come with the next refresh.
+      cursor.current = acted() ? firstCursor : board.cursor
+      show([...board.changed.values()].filter((t) => board.ids.has(t.id)))
       // OpenLens: the board's success event (openlens.features.yaml, `board`)
       lensTrack('board_loaded')
     } catch (error) {
+      if (load !== loads.current) return
       console.error('Error loading tasks:', error.message)
-      onErrorRef.current?.("Couldn't load your tasks. Check your connection.")
+      onErrorRef.current?.(
+        shown.size > 0
+          ? 'Some of your tasks are missing: check your connection, then reload the page.'
+          : "Couldn't load your tasks. Check your connection."
+      )
     }
   }, [pull])
 
