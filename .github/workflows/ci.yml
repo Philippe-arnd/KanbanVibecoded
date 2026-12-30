@@ -112,7 +112,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npm install --no-save --no-package-lock playwright@1.66.1 && npx playwright install --with-deps --only-shell chromium
+      - uses: Philippe-arnd/reusable-workflow-vibecoded/.github/actions/browser@v1
       - run: node scripts/browser-check.js
 
   # A job-level filter rather than `paths:`, which only filters whole workflows.
