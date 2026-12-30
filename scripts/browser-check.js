@@ -171,6 +171,19 @@ try {
   await until('the deletion on the server', async () => !(await onServer('Edited by a browser')))
 
   step('settings windows')
+  await page.getByLabel('Settings').click()
+  await page.getByRole('menuitem', { name: 'Source code' }).waitFor()
+  await accessible('settings menu')
+  // On a phone, the whole menu is on the screen.
+  const wide = page.viewportSize()
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    const box = await page.getByRole('menu').boundingBox()
+    if (box.x < 0 || box.x + box.width > width)
+      throw new Error(`Settings menu cut at ${width} px: from ${box.x} to ${box.x + box.width}`)
+  }
+  await page.setViewportSize(wide)
+  await page.keyboard.press('Escape')
   for (const name of ['Password', 'Trash and activity', 'Your data', 'API tokens']) {
     await page.getByLabel('Settings').click()
     await page.getByRole('menuitem', { name }).click()

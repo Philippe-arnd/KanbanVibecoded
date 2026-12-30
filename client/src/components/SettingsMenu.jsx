@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import {
   Settings,
   Bot,
+  Code,
   Database,
   History,
   KeyRound,
@@ -10,6 +11,7 @@ import {
   LogOut,
   ShieldCheck,
 } from 'lucide-react'
+import { SOURCE_URL } from '../source'
 
 // The settings windows: KanbanApp opens the one with this key.
 const WINDOWS = [
@@ -61,7 +63,7 @@ export function SettingsMenu({ canInstall, onChangePassword, onOpen, onInstall, 
       {open && (
         <div
           role="menu"
-          className="absolute left-0 top-full mt-2 w-56 bg-white border-2 border-black shadow-[4px_4px_0px_0px_#000] z-50 flex flex-col animate-in fade-in zoom-in duration-200"
+          className="absolute right-0 md:right-auto md:left-0 top-full mt-2 w-56 bg-white border-2 border-black shadow-[4px_4px_0px_0px_#000] z-50 flex flex-col animate-in fade-in zoom-in duration-200"
         >
           <button
             role="menuitem"
@@ -99,6 +101,17 @@ export function SettingsMenu({ canInstall, onChangePassword, onOpen, onInstall, 
           >
             <ShieldCheck size={18} /> <span>Privacy</span>
           </Link>
+          {/* The licence asks for it: whoever uses the app can get its code. */}
+          <a
+            role="menuitem"
+            href={SOURCE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setOpen(false)}
+            className="p-3 text-left hover:bg-[#C9B8F0] flex items-center gap-3 border-b-2 border-black transition-colors font-medium"
+          >
+            <Code size={18} /> <span>Source code</span>
+          </a>
           <button
             role="menuitem"
             onClick={item(onLogout)}
