@@ -40,7 +40,8 @@ Object.assign(process.env, {
   BETTER_AUTH_SECRET: randomBytes(32).toString('base64'), // gitleaks:allow (made at each start)
   TASKS_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
   SMTP_HOST: '',
-  OPENLENS_HOST: '',
+  // Only scripts/browser-check.js sets it: a false statistics server on this machine.
+  OPENLENS_HOST: process.env.SANDBOX_OPENLENS_HOST || '',
   VITE_OPENLENS_HOST: '',
   OPENLENS_DISABLED: '1',
   SHUTDOWN_DRAIN_MS: '0',
