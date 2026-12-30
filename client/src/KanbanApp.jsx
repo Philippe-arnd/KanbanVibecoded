@@ -13,13 +13,11 @@ import {
   pointerWithin,
 } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
-import { Code } from 'lucide-react'
 import RetroAssistant from './components/RetroAssistant'
 import { KanbanColumn } from './components/KanbanColumn'
 import { TaskCard } from './components/TaskCard'
 import { BoardHeader } from './components/BoardHeader'
 import { useToast } from './components/toast-context'
-import { SOURCE_URL } from './source'
 import { useAuth } from './hooks/useAuth'
 import { useTasks } from './hooks/useTasks'
 import { useInstallApp } from './hooks/useInstallApp'
@@ -247,20 +245,6 @@ export default function KanbanApp() {
         {/* Positioned "fixed" on top of everything */}
         <RetroAssistant tasks={tasks} />
       </div>
-
-      <footer className="mt-auto w-full p-4 text-center">
-        <p className="inline-flex items-center gap-2 text-white text-sm font-bold">
-          <span>© {new Date().getFullYear()} - </span>
-          <a
-            href={SOURCE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-1 hover:underline"
-          >
-            Source code (AGPL-3.0) <Code size={16} />
-          </a>
-        </p>
-      </footer>
     </div>
   )
 }
