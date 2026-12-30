@@ -163,7 +163,7 @@ export function Landing() {
               </p>
             ))}
           </div>
-          <p className="animate-pulse">{'>'} _</p>
+          <p className="motion-safe:animate-pulse">{'>'} _</p>
         </div>
 
         {/* FOOTER */}
@@ -180,7 +180,9 @@ export function Landing() {
           <Link to="/privacy" className="underline hover:text-black/60">
             Privacy
           </Link>
-          <p className="opacity-50">Optimized for Netscape Navigator and Internet Explorer 4.0.</p>
+          <p className="text-black/70">
+            Optimized for Netscape Navigator and Internet Explorer 4.0.
+          </p>
         </div>
       </div>
     </div>

@@ -68,7 +68,7 @@ export function ToastProvider({ children }) {
               onClick={() => dismiss(t.id)}
               aria-label="Dismiss notification"
               data-openlens-ignore
-              className="text-black/50 hover:text-black"
+              className="text-black/60 hover:text-black"
             >
               <X size={16} />
             </button>

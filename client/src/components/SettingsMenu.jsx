@@ -52,7 +52,7 @@ export function SettingsMenu({ canInstall, onChangePassword, onOpen, onInstall, 
         aria-label="Settings"
         aria-haspopup="menu"
         aria-expanded={open}
-        className={`p-1.5 rounded-sm transition-colors flex items-center justify-center ${open ? 'bg-white text-black shadow-sm' : 'text-black/50 hover:text-black hover:bg-black/5'}`}
+        className={`p-1.5 rounded-sm transition-colors flex items-center justify-center ${open ? 'bg-white text-black shadow-sm' : 'text-black/70 hover:text-black hover:bg-black/5'}`}
         title="Settings"
       >
         <Settings size={18} />

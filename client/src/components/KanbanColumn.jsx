@@ -37,7 +37,7 @@ export const KanbanColumn = React.memo(function KanbanColumn({
           <button
             onClick={() => clearCompleted(col.id)}
             data-feature="clear-completed"
-            aria-label="Clear completed tasks"
+            aria-label="Clean completed tasks"
             className="text-xs flex items-center gap-1 bg-white hover:bg-red-100 text-black px-2 py-1 rounded-sm border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-none"
           >
             <Eraser size={14} /> Clean
@@ -63,12 +63,12 @@ export const KanbanColumn = React.memo(function KanbanColumn({
         <div className="mt-4 px-4 pb-4">
           <div className="flex items-center gap-2 mb-3">
             <div className="h-px bg-black/30 flex-1 border-t border-dashed border-black/40 opacity-50"></div>
-            <span className="text-xs font-medium text-black/50 uppercase">
+            <span className="text-xs font-medium text-black/70 uppercase">
               Completed ({completedTasks.length})
             </span>
             <div className="h-px bg-black/30 flex-1 border-t border-dashed border-black/40 opacity-50"></div>
           </div>
-          <div className="opacity-80">
+          <div>
             {completedCards.map((task) => (
               <CompletedTaskCard
                 key={task.id}

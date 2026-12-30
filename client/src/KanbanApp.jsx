@@ -249,13 +249,13 @@ export default function KanbanApp() {
       </div>
 
       <footer className="mt-auto w-full p-4 text-center">
-        <p className="inline-flex items-center gap-2 text-black/30 text-sm font-bold">
+        <p className="inline-flex items-center gap-2 text-white text-sm font-bold">
           <span>© {new Date().getFullYear()} - </span>
           <a
             href={SOURCE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1 hover:text-black/60 transition-colors"
+            className="flex items-center gap-1 hover:underline"
           >
             Source code (AGPL-3.0) <Code size={16} />
           </a>

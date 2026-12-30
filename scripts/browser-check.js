@@ -9,12 +9,20 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
-const { chromium } = createRequire(import.meta.url)('playwright')
+const require = createRequire(import.meta.url)
+const { chromium } = require('playwright')
+const { AxeBuilder } = require('@axe-core/playwright')
 const PORT = 4700
 const STATS_PORT = 4710
 const app = `http://localhost:${PORT}`
 const stats = `http://localhost:${STATS_PORT}`
 const problems = []
+
+/** The colours of a contrast problem, to fix it without opening the browser. */
+const contrast = ({ any }) => {
+  const { fgColor, bgColor, contrastRatio } = any[0]?.data ?? {}
+  return contrastRatio ? ` ${fgColor} on ${bgColor}: ${contrastRatio}` : ''
+}
 
 // Stands for OpenLens: a script from another address, which sends something back there.
 let statsReceived = 0
@@ -68,7 +76,10 @@ try {
   }
 
   browser = await chromium.launch()
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const context = await browser.newContext({
+    reducedMotion: 'reduce',
+    viewport: { width: 1280, height: 900 },
+  })
   context.on('console', (message) => {
     if (/Content Security Policy/i.test(message.text())) problems.push(`refused: ${message.text()}`)
   })
@@ -76,20 +87,43 @@ try {
   const page = await context.newPage()
   page.setDefaultTimeout(15_000)
 
+  // What a screen reader or poor eyesight would trip on (WCAG 2.1 AA, as far as a program can
+  // tell): buttons without a name, text too pale, fields without a label.
+  const seen = new Set()
+  const accessible = async (screen) => {
+    await page.waitForTimeout(700) // the end of the animations: a fading text is pale
+    const { violations } = await new AxeBuilder({ page })
+      .exclude('.animate-bounce-in') // the assistant's bubble, which comes and goes by itself
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze()
+    for (const { id, help, nodes } of violations)
+      for (const node of nodes) {
+        const where = `${id} ${node.html}`
+        if (seen.has(where)) continue // the same thing on every screen
+        seen.add(where)
+        problems.push(
+          `accessibility, ${screen}: ${help} (${id}): ${node.html.slice(0, 200)}${contrast(node)}`
+        )
+      }
+  }
+
   step('pages without an account')
   for (const route of ['/', '/privacy']) {
     await page.goto(app + route)
     await page.locator('h1').first().waitFor()
+    await accessible(route)
   }
 
   step('sign in')
   const policy = (await page.goto(`${app}/login`)).headers()['content-security-policy']
   if (!policy?.includes('script-src')) throw new Error(`No script policy: ${policy}`)
+  await accessible('sign in')
   await page.locator('input[type=email]').fill('sandbox@example.com')
   await page.locator('input[type=password]').fill(found.password)
   await page.locator('input[type=password]').press('Enter')
   const card = (title) => page.locator('[data-feature="move-task"]').filter({ hasText: title })
   await card('Prepare the demo').waitFor()
+  await accessible('board')
 
   step('add')
   await page.getByLabel('New task').fill('Checked by a browser')
@@ -101,6 +135,7 @@ try {
   await page.getByLabel('Task title').fill('Edited by a browser')
   await page.getByLabel('New subtask').fill('one step')
   await page.getByLabel('Add subtask').click()
+  await accessible('task')
   await page.getByRole('dialog').getByLabel('Close').click()
   await until(
     'the edit on the server',
@@ -142,6 +177,7 @@ try {
     // The password form is a page of its own over the board, the others are windows.
     if (name === 'Password') await page.locator('input[type=password]').first().waitFor()
     else await page.getByRole('dialog', { name }).waitFor()
+    await accessible(name)
     await page.reload()
   }
 
@@ -149,6 +185,7 @@ try {
   await page.reload()
   await page.getByRole('button', { name: 'Personal' }).click()
   await card('Call the dentist').waitFor()
+  await accessible('personal board')
 
   step('statistics')
   await until('what the statistics script sends', () => statsReceived)
