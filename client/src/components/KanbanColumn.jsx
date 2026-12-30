@@ -2,6 +2,7 @@ import React, { useMemo } from 'react'
 import { useSortable, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { Eraser } from 'lucide-react'
 import { TaskCard, CompletedTaskCard } from './TaskCard'
+import { useInSteps } from '../hooks/useInSteps'
 
 export const KanbanColumn = React.memo(function KanbanColumn({
   col,
@@ -15,6 +16,8 @@ export const KanbanColumn = React.memo(function KanbanColumn({
 
   const activeTasks = useMemo(() => tasks.filter((t) => !t.completed), [tasks])
   const completedTasks = useMemo(() => tasks.filter((t) => t.completed), [tasks])
+  const activeCards = useInSteps(activeTasks)
+  const completedCards = useInSteps(completedTasks)
 
   return (
     <div
@@ -43,10 +46,10 @@ export const KanbanColumn = React.memo(function KanbanColumn({
       </div>
       <div className="flex-1 p-4">
         <SortableContext
-          items={activeTasks.map((t) => t.id)}
+          items={activeCards.map((t) => t.id)}
           strategy={verticalListSortingStrategy}
         >
-          {activeTasks.map((task) => (
+          {activeCards.map((task) => (
             <TaskCard
               key={task.id}
               task={task}
@@ -66,7 +69,7 @@ export const KanbanColumn = React.memo(function KanbanColumn({
             <div className="h-px bg-black/30 flex-1 border-t border-dashed border-black/40 opacity-50"></div>
           </div>
           <div className="opacity-80">
-            {completedTasks.map((task) => (
+            {completedCards.map((task) => (
               <CompletedTaskCard
                 key={task.id}
                 task={task}
