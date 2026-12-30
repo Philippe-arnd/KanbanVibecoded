@@ -149,4 +149,20 @@ describe('personal access tokens', () => {
     const old = await request(instance.app).get('/api/tasks').set('Origin', origin)
     expect(old.headers['access-control-allow-origin']).toBeUndefined()
   })
+
+  it('refuses the session of the app to a page of another site', async () => {
+    const title = 'written from elsewhere'
+    for (const path of ['/api/v1/tasks', '/api/tasks']) {
+      const send = (origin) =>
+        user.agent
+          .post(path)
+          .set('Origin', origin)
+          .send({ title, columnId: 'today', type: 'pro', position: 1 })
+      expect((await send('https://evil.example')).status).toBe(403)
+      expect((await send('null')).status).toBe(403)
+      expect((await send('http://localhost:3000')).status).toBeLessThan(300)
+    }
+    const { body } = await user.agent.get('/api/v1/tasks')
+    expect(body.items.filter((t) => t.title === title)).toHaveLength(2)
+  })
 })
