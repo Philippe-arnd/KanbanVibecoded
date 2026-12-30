@@ -167,6 +167,7 @@ The README and `docs/` stay generic: any Docker host. What follows is the mainta
 **Workflows:** see `.github/workflows/workflow.md`. Shared jobs come from [`Philippe-arnd/reusable-workflow-vibecoded`](https://github.com/Philippe-arnd/reusable-workflow-vibecoded) at `@v1`.
 
 - `ci.yml` — every PR check, ending with the `gate` job
+- `scripts/browser-check.js` (job **Browser check**) — goes through the built app in Chromium with the production security headers and checks each step on the server. A label or button it uses changed? Change it there too
 - `auto-merge.yml` — squash-merges once `gate` passed; a new CI job goes in `gate.needs`
 - `release.yml` — Inline manual release: generates tag `YYYY.MM.DD` (or `YYYY.MM.DD-X`), changelog, and GitHub release
 
