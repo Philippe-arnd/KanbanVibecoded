@@ -95,6 +95,11 @@ export const auth = betterAuth({
       if (ctx.path === '/delete-user' && !ctx.body?.password) {
         throw new APIError('BAD_REQUEST', { message: 'Your password is required.' })
       }
+      // better-auth leaves the other devices signed in unless the request asks otherwise.
+      // Decided here, so that it does not depend on the page that sends it.
+      if (ctx.path === '/change-password') {
+        return { context: { body: { ...ctx.body, revokeOtherSessions: true } } }
+      }
     }),
   },
   // The default, except under tests, where better-auth turns it off
@@ -117,7 +122,7 @@ export const auth = betterAuth({
     enabled: true,
     requireEmailVerification: true,
     minPasswordLength: 8,
-    // Changing or resetting the password signs out every other device.
+    // So does changing it: see the hook above.
     revokeSessionsOnPasswordReset: true,
     async sendResetPassword({ user, url }) {
       // Not awaited: the response time would otherwise tell whether the email exists.
