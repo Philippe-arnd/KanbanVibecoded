@@ -52,4 +52,6 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
 # Settings check → versioned migrations (server/drizzle) → RLS policies → re-encrypt old task
 # values (server/crypto.js, no-op once done) → first account, if asked → server.
 # Boot scripts run with OpenLens off (short-lived, nothing to report).
-CMD ["sh", "-c", "export OPENLENS_DISABLED=1; node server/config-check.js && node server/db/migrate.js && node server/db/apply-rls.js && node server/db/encrypt-tasks.js && node scripts/seed-user.js && export OPENLENS_DISABLED=0 && exec node server/index.js"]
+# --max-semi-space-size=2 (MB): V8 otherwise keeps a large young generation it does not need at
+# this traffic, which was most of the memory of the process.
+CMD ["sh", "-c", "export OPENLENS_DISABLED=1; node server/config-check.js && node server/db/migrate.js && node server/db/apply-rls.js && node server/db/encrypt-tasks.js && node scripts/seed-user.js && export OPENLENS_DISABLED=0 && exec node --max-semi-space-size=2 server/index.js"]
