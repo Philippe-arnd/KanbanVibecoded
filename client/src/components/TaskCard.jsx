@@ -13,6 +13,8 @@ export const TaskCard = React.memo(function TaskCard({
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     data: { type: 'Task', task },
+    // Not the default "button": a screen reader ignores the real buttons inside one.
+    attributes: { role: 'group' },
   })
 
   const style = {
@@ -76,7 +78,7 @@ export const TaskCard = React.memo(function TaskCard({
                 className={`flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 border rounded-sm flex-shrink-0 h-fit cursor-pointer transition-colors ${
                   allSubtasksDone
                     ? 'text-black bg-[#88D8B0] border-black hover:brightness-95'
-                    : 'text-black/50 bg-black/5 border-black/10 hover:bg-black/10 hover:text-black'
+                    : 'text-black/70 bg-black/5 border-black/10 hover:bg-black/10 hover:text-black'
                 }`}
                 title="View details"
               >
@@ -99,7 +101,7 @@ export const CompletedTaskCard = React.memo(function CompletedTaskCard({
   toggleTask,
 }) {
   return (
-    <div className="bg-black/5 p-3 mb-2 rounded-none border-2 border-dashed border-black/20 opacity-75 group flex items-center gap-3">
+    <div className="bg-black/5 p-3 mb-2 rounded-none border-2 border-dashed border-black/20 group flex items-center gap-3">
       <button
         onClick={() => {
           toggleTask(task.id)
@@ -112,7 +114,7 @@ export const CompletedTaskCard = React.memo(function CompletedTaskCard({
         <CheckCircle2 size={20} />
       </button>
       <div className="flex-1">
-        <span className="text-sm text-black/60 font-medium break-words line-through decoration-black/40">
+        <span className="text-sm text-black/70 font-medium break-words line-through decoration-black/40">
           {task.title}
         </span>
       </div>
@@ -120,7 +122,7 @@ export const CompletedTaskCard = React.memo(function CompletedTaskCard({
         onClick={() => deleteTask(task.id)}
         data-feature="delete-task"
         aria-label="Delete task"
-        className="text-black/30 hover:text-red-500"
+        className="text-black/60 hover:text-red-600"
       >
         <Trash2 size={16} />
       </button>

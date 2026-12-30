@@ -207,6 +207,7 @@ export default function Auth() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   className="absolute right-3 top-3 text-black/60 hover:text-black transition-colors"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -234,7 +235,7 @@ export default function Auth() {
                     </p>
                     <ul className="space-y-1">
                       <li
-                        className={`flex items-center gap-2 ${password.length >= 8 ? 'text-green-600 font-bold' : 'text-black/60'}`}
+                        className={`flex items-center gap-2 ${password.length >= 8 ? 'text-green-800 font-bold' : 'text-black/60'}`}
                       >
                         {password.length >= 8 ? (
                           <Check size={12} />
@@ -244,7 +245,7 @@ export default function Auth() {
                         8 chars min.
                       </li>
                       <li
-                        className={`flex items-center gap-2 ${/[A-Z]/.test(password) ? 'text-green-600 font-bold' : 'text-black/60'}`}
+                        className={`flex items-center gap-2 ${/[A-Z]/.test(password) ? 'text-green-800 font-bold' : 'text-black/60'}`}
                       >
                         {/[A-Z]/.test(password) ? (
                           <Check size={12} />
@@ -254,7 +255,7 @@ export default function Auth() {
                         1 uppercase
                       </li>
                       <li
-                        className={`flex items-center gap-2 ${/[0-9]/.test(password) ? 'text-green-600 font-bold' : 'text-black/60'}`}
+                        className={`flex items-center gap-2 ${/[0-9]/.test(password) ? 'text-green-800 font-bold' : 'text-black/60'}`}
                       >
                         {/[0-9]/.test(password) ? (
                           <Check size={12} />
@@ -264,7 +265,7 @@ export default function Auth() {
                         1 number
                       </li>
                       <li
-                        className={`flex items-center gap-2 ${/[^A-Za-z0-9]/.test(password) ? 'text-green-600 font-bold' : 'text-black/60'}`}
+                        className={`flex items-center gap-2 ${/[^A-Za-z0-9]/.test(password) ? 'text-green-800 font-bold' : 'text-black/60'}`}
                       >
                         {/[^A-Za-z0-9]/.test(password) ? (
                           <Check size={12} />

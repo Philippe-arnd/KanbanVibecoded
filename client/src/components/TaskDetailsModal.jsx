@@ -38,7 +38,7 @@ function SortableSubtask({ subtask, onToggle, onDelete, onUpdateTitle }) {
       <button
         {...attributes}
         {...listeners}
-        className="flex-shrink-0 text-black/20 hover:text-black/60 transition-colors mt-1 cursor-grab active:cursor-grabbing touch-none"
+        className="flex-shrink-0 text-black/60 hover:text-black transition-colors mt-1 cursor-grab active:cursor-grabbing touch-none"
         aria-label="Reorder subtask"
       >
         <GripVertical size={16} />
@@ -47,7 +47,7 @@ function SortableSubtask({ subtask, onToggle, onDelete, onUpdateTitle }) {
         onClick={() => onToggle(subtask.id)}
         aria-label={subtask.completed ? 'Mark subtask as not done' : 'Mark subtask as done'}
         aria-pressed={!!subtask.completed}
-        className={`flex-shrink-0 transition-colors mt-1 ${subtask.completed ? 'text-[#88D8B0]' : 'text-black/20 hover:text-black/40'}`}
+        className={`flex-shrink-0 transition-colors mt-1 ${subtask.completed ? 'text-[#88D8B0]' : 'text-black/60 hover:text-black'}`}
       >
         {subtask.completed ? (
           <CheckSquare size={20} className="text-black fill-[#88D8B0]" />
@@ -70,7 +70,7 @@ function SortableSubtask({ subtask, onToggle, onDelete, onUpdateTitle }) {
         }}
         rows={1}
         aria-label="Subtask"
-        className={`flex-1 bg-transparent outline-none text-sm font-medium resize-none overflow-hidden break-words whitespace-pre-wrap ${subtask.completed ? 'text-black/40 line-through' : 'text-black'}`}
+        className={`flex-1 bg-transparent outline-none text-sm font-medium resize-none overflow-hidden break-words whitespace-pre-wrap ${subtask.completed ? 'text-black/60 line-through' : 'text-black'}`}
         ref={(el) => {
           if (el) {
             el.style.height = 'auto'
@@ -81,7 +81,7 @@ function SortableSubtask({ subtask, onToggle, onDelete, onUpdateTitle }) {
       <button
         onClick={() => onDelete(subtask.id)}
         aria-label="Delete subtask"
-        className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-black/20 hover:text-red-500 transition-all p-1 mt-0.5"
+        className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-black/60 hover:text-red-500 transition-all p-1 mt-0.5"
       >
         <Trash2 size={16} />
       </button>
@@ -193,7 +193,7 @@ export function TaskDetailsModal({ task, onClose, onUpdate, onDelete }) {
         {/* Header */}
         <div className="flex justify-between items-start p-4 border-b-2 border-black bg-[#FFC8A2]">
           <div className="flex-1 mr-4">
-            <label className="block text-xs font-bold text-black/50 uppercase tracking-wide mb-1">
+            <label className="block text-xs font-bold text-black/70 uppercase tracking-wide mb-1">
               Task
             </label>
             <textarea
@@ -212,7 +212,7 @@ export function TaskDetailsModal({ task, onClose, onUpdate, onDelete }) {
               rows={1}
               aria-label="Task title"
               autoFocus
-              className="w-full bg-transparent text-xl font-bold text-black placeholder-black/30 outline-none border-b-2 border-transparent focus:border-black transition-colors resize-none overflow-hidden break-words whitespace-pre-wrap"
+              className="w-full bg-transparent text-xl font-bold text-black placeholder-black/60 outline-none border-b-2 border-transparent focus:border-black transition-colors resize-none overflow-hidden break-words whitespace-pre-wrap"
               placeholder="Task title"
               ref={(el) => {
                 if (el) {
@@ -289,7 +289,7 @@ export function TaskDetailsModal({ task, onClose, onUpdate, onDelete }) {
               onChange={(e) => setNewSubtaskTitle(e.target.value)}
               placeholder="Add a subtask..."
               aria-label="New subtask"
-              className="flex-1 bg-white border-2 border-black p-2 text-sm font-medium outline-none focus:shadow-[2px_2px_0px_0px_#000] transition-none placeholder-black/30"
+              className="flex-1 bg-white border-2 border-black p-2 text-sm font-medium outline-none focus:shadow-[2px_2px_0px_0px_#000] transition-none placeholder-black/60"
             />
             <button
               type="submit"
