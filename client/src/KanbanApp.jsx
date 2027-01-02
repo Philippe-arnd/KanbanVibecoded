@@ -224,18 +224,22 @@ export default function KanbanApp() {
           onDragEnd={handleDragEnd}
           onDragCancel={() => setActiveTask(null)}
         >
-          <div className="flex md:grid md:grid-cols-3 lg:grid-cols-5 gap-4 items-start overflow-x-auto md:overflow-visible pb-4 snap-x snap-proximity md:snap-none">
-            {COLUMNS.map((col) => (
-              <KanbanColumn
-                key={col.id}
-                col={col}
-                tasks={tasksByColumn[col.id]}
-                deleteTask={handleDeleteTask}
-                toggleTask={toggleTask}
-                openTaskModal={setSelectedTask}
-                clearCompleted={handleClearCompleted}
-              />
-            ))}
+          {/* Five columns share the width only when each stays readable (board of
+              80rem or more); narrower, they keep their width and scroll sideways. */}
+          <div className="@container">
+            <div className="flex gap-4 items-start overflow-x-auto pr-1 pb-4 snap-x snap-proximity md:snap-none @7xl:grid @7xl:grid-cols-5 @7xl:overflow-visible">
+              {COLUMNS.map((col) => (
+                <KanbanColumn
+                  key={col.id}
+                  col={col}
+                  tasks={tasksByColumn[col.id]}
+                  deleteTask={handleDeleteTask}
+                  toggleTask={toggleTask}
+                  openTaskModal={setSelectedTask}
+                  clearCompleted={handleClearCompleted}
+                />
+              ))}
+            </div>
           </div>
           <DragOverlay dropAnimation={dropAnimation}>
             {activeTask ? <TaskCard task={activeTask} isOverlay /> : null}

@@ -22,7 +22,7 @@ export const KanbanColumn = React.memo(function KanbanColumn({
   return (
     <div
       ref={setNodeRef}
-      className={`bg-[#E0EBDD] rounded-none border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] min-h-[500px] flex flex-col min-w-[280px] md:min-w-0 snap-center`}
+      className={`bg-[#E0EBDD] rounded-none border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] min-h-[500px] flex flex-col w-[280px] md:w-80 shrink-0 @7xl:w-auto min-w-0 snap-center`}
     >
       <div
         className={`flex justify-between items-center p-2 border-b-2 border-black ${col.headerBg}`}
